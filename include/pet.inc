@@ -1,0 +1,35 @@
+%ifndef PET_INC
+%define PET_INC
+
+; stat limits
+%define STAT_MIN     0
+%define STAT_MAX     100
+%define STAT_START   80
+
+; offsets inside the pet block (each is a dword)
+%define PET_FULLNESS  0
+%define PET_ENERGY    4
+%define PET_HAPPINESS 8
+%define PET_SIZE      12
+
+; moods
+%define MOOD_IDLE     0
+%define MOOD_HAPPY    1
+%define MOOD_HUNGRY   2
+%define MOOD_TIRED    3
+%define MOOD_SLEEPING 4
+%define MOOD_EATING   5
+
+; keys
+%define KEY_FEED  'f'
+%define KEY_PLAY  'p'
+%define KEY_SLEEP 's'
+%define KEY_QUIT  'q'
+
+; Calling convention (cdecl):
+;   return value in EAX
+;   routines must preserve EBX, ESI, EDI, EBP
+; state.asm provides: pet (PET_SIZE bytes), state_init,
+;   state_feed, state_play, state_sleep, state_tick
+
+%endif
