@@ -10,7 +10,8 @@
 %define PET_FULLNESS  0
 %define PET_ENERGY    4
 %define PET_HAPPINESS 8
-%define PET_SIZE      12
+%define PET_ACTIVITY  12
+%define PET_SIZE      16
 
 ; moods
 %define MOOD_IDLE     0
@@ -19,6 +20,19 @@
 %define MOOD_TIRED    3
 %define MOOD_SLEEPING 4
 %define MOOD_EATING   5
+%define MOOD_SAD      6
+%define MOOD_PLAYING  7
+%define MOOD_COUNT    8
+
+; action IDs
+%define ACTION_NONE   0
+%define ACTION_FEED   1
+%define ACTION_PLAY   2
+%define ACTION_SLEEP  3
+
+; mood thresholds
+%define LOW_THRESHOLD  30
+%define HIGH_THRESHOLD 70
 
 ; keys
 %define KEY_FEED  'f'
