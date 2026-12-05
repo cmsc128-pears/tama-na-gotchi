@@ -1,17 +1,17 @@
-%include "pet.inc"            
+%include "pet.inc"
 
 ; ----- event tuning ----
 %define EVENT_ROLL_RANGE   100      ; roll is a number 0..99
 %define SICK_CHANCE        5        ; rolls 0..4   -> sickness  (5%)
 %define TANTRUM_CHANCE     5        ; rolls 5..9   -> tantrum   (5%)
-%define SICK_ENERGY_LOSS   15       ; sickness lowers energy by 15
-%define TANTRUM_HAPPY_LOSS 15       ; tantrum lowers happiness by 15
 %define RNG_FALLBACK_SEED  2463534242  ; used if the seed would be 0
 
-; event ids returned by events_tick
+; event ids returned by events_tick (same numbers as EVENT_* in state.asm)
 %define EVENT_NONE      0
-%define EVENT_SICK      1
+%define EVENT_SICKNESS  1
 %define EVENT_TANTRUM   2
+
+extern state_apply_event            ; state.asm: lowers the stat for an event
 
 
 %macro CFUNC 1
@@ -93,37 +93,11 @@ CFUNC rng_range
         ret
 
 
-; void event_sickness(Pet *pet)
-; energy = max(energy - SICK_ENERGY_LOSS, 0)
-CFUNC event_sickness
-        mov     ecx, [esp+4]                    ; ECX = pet
-        mov     eax, [ecx+PET_ENERGY]
-        sub     eax, SICK_ENERGY_LOSS
-        jge     .ok                             ; signed: still >= 0
-        xor     eax, eax                        ; went below 0 -> clamp
-.ok:
-        mov     [ecx+PET_ENERGY], eax
-        ret
-
-
-; void event_tantrum(Pet *pet)
-; happiness = max(happiness - TANTRUM_HAPPY_LOSS, 0)
-CFUNC event_tantrum
-        mov     ecx, [esp+4]
-        mov     eax, [ecx+PET_HAPPINESS]
-        sub     eax, TANTRUM_HAPPY_LOSS
-        jge     .ok
-        xor     eax, eax
-.ok:
-        mov     [ecx+PET_HAPPINESS], eax
-        ret
-
-
-; int events_tick(Pet *pet)
-; Called once per stat-decay interval by the game loop.
+; int events_tick(void)
+; Called once per tick by the game loop, after state_tick. Rolls for an event
+; and lets state.asm apply it to the pet. Returns the event id (0, 1 or 2).
 CFUNC events_tick
         push    ebx
-        mov     ebx, [esp+8]                    ; EBX = pet (after push ebx)
 
         push    EVENT_ROLL_RANGE
         call    rng_range                       ; EAX = 0..99
@@ -136,16 +110,15 @@ CFUNC events_tick
         mov     eax, EVENT_NONE
         jmp     .done
 .sick:
-        push    ebx
-        call    event_sickness
-        add     esp, 4
-        mov     eax, EVENT_SICK
-        jmp     .done
+        mov     ebx, EVENT_SICKNESS
+        jmp     .apply
 .tantrum:
+        mov     ebx, EVENT_TANTRUM
+.apply:
         push    ebx
-        call    event_tantrum
+        call    state_apply_event               ; energy or happiness -15, clamped at 0
         add     esp, 4
-        mov     eax, EVENT_TANTRUM
+        mov     eax, ebx                        ; return the event id
 .done:
         pop     ebx
         ret
