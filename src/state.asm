@@ -1,5 +1,5 @@
 ; =============================================================================
-; state.asm - Virtual pet state storage and game rules (Member 1)
+; state.asm - Virtual pet state storage and game rules
 ; =============================================================================
 
 %include "pet.inc"
@@ -9,6 +9,11 @@
 %define ACTION_FEED   1
 %define ACTION_PLAY   2
 %define ACTION_SLEEP  3
+
+; Passive stat drop per time tick
+%define DECAY_FULLNESS   -2
+%define DECAY_ENERGY     -1
+%define DECAY_HAPPINESS  -1
 
 ; Feed stat changes (1st time, 2nd in a row, 3rd+ overfeeding)
 %define FEED_1_FULL   20
@@ -59,11 +64,11 @@ repeat_count:   resd 1              ; counts how many times that action was pres
 
 
 segment .text
-    global state_init               ; expose state_init to other files
-    global state_feed               ; expose state_feed to other files
-    global state_play               ; expose state_play to other files
-    global state_sleep              ; expose state_sleep to other files
-    global state_tick               ; expose state_tick to other files
+    global state_init
+    global state_feed
+    global state_play
+    global state_sleep
+    global state_tick
 
 ; -----------------------------------------------------------------------------
 ; Helper: clamp_stat
@@ -328,8 +333,26 @@ state_sleep:
     ret                             ; return to caller
 
 ; -----------------------------------------------------------------------------
-; state_tick (temporary stub — will drop stats over time in Step 4)
+; state_tick
+; Drops stats over time (fullness -2, energy -1, happiness -1), clamped at 0.
+; Keeps the player's action repeat streak unchanged.
 ; -----------------------------------------------------------------------------
 state_tick:
-    xor eax, eax                    ; return 0 (does nothing yet)
+    push ebp                        ; save caller's base pointer
+    mov ebp, esp                    ; set up stack frame
+
+    mov ecx, PET_FULLNESS           ; pick fullness
+    mov edx, DECAY_FULLNESS         ; drop by 2
+    call add_stat                   ; apply and clamp to 0..100
+
+    mov ecx, PET_ENERGY             ; pick energy
+    mov edx, DECAY_ENERGY           ; drop by 1
+    call add_stat                   ; apply and clamp to 0..100
+
+    mov ecx, PET_HAPPINESS          ; pick happiness
+    mov edx, DECAY_HAPPINESS        ; drop by 1
+    call add_stat                   ; apply and clamp to 0..100
+
+    xor eax, eax                    ; set return value to 0
+    pop ebp                         ; restore caller's base pointer
     ret                             ; return to caller
