@@ -15,6 +15,13 @@
 %define DECAY_ENERGY     -1
 %define DECAY_HAPPINESS  -1
 
+; Random event IDs and stat penalties (for events.asm)
+%define EVENT_NONE               0
+%define EVENT_SICKNESS           1
+%define EVENT_TANTRUM            2
+%define SICKNESS_ENERGY_DELTA  -15
+%define TANTRUM_HAPPINESS_DELTA -15
+
 ; Feed stat changes (1st time, 2nd in a row, 3rd+ overfeeding)
 %define FEED_1_FULL   20
 %define FEED_1_EN     -2
@@ -69,6 +76,9 @@ segment .text
     global state_play
     global state_sleep
     global state_tick
+    global state_event_sickness
+    global state_event_tantrum
+    global state_apply_event
 
 ; -----------------------------------------------------------------------------
 ; Helper: clamp_stat
@@ -354,5 +364,66 @@ state_tick:
     call add_stat                   ; apply and clamp to 0..100
 
     xor eax, eax                    ; set return value to 0
+    pop ebp                         ; restore caller's base pointer
+    ret                             ; return to caller
+
+; -----------------------------------------------------------------------------
+; state_event_sickness
+; Random event: sickness drops energy by 15 (clamped to 0); returns new energy
+; -----------------------------------------------------------------------------
+state_event_sickness:
+    push ebp                        ; save caller's base pointer
+    mov ebp, esp                    ; set up stack frame
+
+    mov ecx, PET_ENERGY             ; pick energy stat
+    mov edx, SICKNESS_ENERGY_DELTA  ; drop by 15
+    call add_stat                   ; apply and clamp (new energy is in EAX)
+
+    pop ebp                         ; restore caller's base pointer
+    ret                             ; return new energy in EAX
+
+; -----------------------------------------------------------------------------
+; state_event_tantrum
+; Random event: tantrum drops happiness by 15 (clamped to 0); returns new value
+; -----------------------------------------------------------------------------
+state_event_tantrum:
+    push ebp                        ; save caller's base pointer
+    mov ebp, esp                    ; set up stack frame
+
+    mov ecx, PET_HAPPINESS          ; pick happiness stat
+    mov edx, TANTRUM_HAPPINESS_DELTA ; drop by 15
+    call add_stat                   ; apply and clamp (new happiness is in EAX)
+
+    pop ebp                         ; restore caller's base pointer
+    ret                             ; return new happiness in EAX
+
+; -----------------------------------------------------------------------------
+; state_apply_event (cdecl: int state_apply_event(int event_id))
+; Applies a random event by ID: 1=sickness, 2=tantrum, 0/other=do nothing.
+; Returns 1 if an event was applied, or 0 if nothing happened.
+; -----------------------------------------------------------------------------
+state_apply_event:
+    push ebp                        ; save caller's base pointer
+    mov ebp, esp                    ; set up stack frame
+
+    mov eax, [ebp + 8]              ; read event_id argument from the stack
+    cmp eax, EVENT_SICKNESS         ; is it sickness (1)?
+    je .sickness                    ; if yes, jump to sickness
+    cmp eax, EVENT_TANTRUM          ; is it tantrum (2)?
+    je .tantrum                     ; if yes, jump to tantrum
+
+    xor eax, eax                    ; otherwise do nothing and return 0
+    pop ebp                         ; restore caller's base pointer
+    ret                             ; return 0 to caller
+
+.sickness:
+    call state_event_sickness       ; apply sickness (-15 energy)
+    mov eax, 1                      ; return 1 to mean an event happened
+    pop ebp                         ; restore caller's base pointer
+    ret                             ; return to caller
+
+.tantrum:
+    call state_event_tantrum        ; apply tantrum (-15 happiness)
+    mov eax, 1                      ; return 1 to mean an event happened
     pop ebp                         ; restore caller's base pointer
     ret                             ; return to caller
