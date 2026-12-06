@@ -40,6 +40,11 @@
 %define KEY_SLEEP 's'
 %define KEY_QUIT  'q'
 
+; event ids returned by events_tick
+%define EVENT_NONE               0
+%define EVENT_SICKNESS           1
+%define EVENT_TANTRUM            2
+
 ; Calling convention (cdecl):
 ;   return value in EAX
 ;   routines must preserve EBX, ESI, EDI, EBP
