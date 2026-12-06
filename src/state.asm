@@ -4,12 +4,6 @@
 
 %include "pet.inc"
 
-; Action IDs used to check if the player repeats the same button
-%define ACTION_NONE   0
-%define ACTION_FEED   1
-%define ACTION_PLAY   2
-%define ACTION_SLEEP  3
-
 ; Passive stat drop per time tick
 %define DECAY_FULLNESS   -2
 %define DECAY_ENERGY     -1
@@ -61,7 +55,7 @@
 
 segment .bss
     global pet                      ; share pet block with other files (main.asm)
-pet:            resb PET_SIZE       ; 12 bytes: fullness (+0), energy (+4), happiness (+8)
+pet:            resb PET_SIZE       ; 16 bytes: fullness (+0), energy (+4), happiness (+8), activity (+12)
 
 last_action:    resd 1              ; remembers the last action pressed (1=feed, 2=play, 3=sleep)
 repeat_count:   resd 1              ; counts how many times that action was pressed in a row
@@ -76,6 +70,7 @@ segment .text
     global state_event_sickness
     global state_event_tantrum
     global state_apply_event
+    global state_clear_activity
 
 ; -----------------------------------------------------------------------------
 ; Helper: clamp_stat
@@ -136,6 +131,7 @@ state_init:
     mov dword [pet + PET_FULLNESS], STAT_START   ; set fullness = 80
     mov dword [pet + PET_ENERGY], STAT_START     ; set energy = 80
     mov dword [pet + PET_HAPPINESS], STAT_START  ; set happiness = 80
+    mov dword [pet + PET_ACTIVITY], ACTION_NONE  ; set initial activity to none
 
     mov dword [last_action], ACTION_NONE         ; clear last action history
     mov dword [repeat_count], 0                  ; reset streak counter to 0
@@ -152,9 +148,10 @@ state_feed:
     push ebp                        ; save caller's base pointer
     mov ebp, esp                    ; set up stack frame
 
-    mov eax, ACTION_FEED            ; pass FEED action ID
-    call record_action              ; update streak and get repeat_count in EAX
-    push eax                        ; save repeat_count on stack to return later
+    mov eax, ACTION_FEED                        ; pass FEED action ID
+    call record_action                          ; update streak and get repeat_count in EAX
+    mov dword [pet + PET_ACTIVITY], ACTION_FEED ; update current activity to eating
+    push eax                                    ; save repeat_count on stack to return later
 
     cmp eax, 1                      ; is this the 1st feed in a row?
     je .tier1                       ; if yes, jump to tier 1
@@ -217,9 +214,10 @@ state_play:
     push ebp                        ; save caller's base pointer
     mov ebp, esp                    ; set up stack frame
 
-    mov eax, ACTION_PLAY            ; pass PLAY action ID
-    call record_action              ; update streak and get repeat_count in EAX
-    push eax                        ; save repeat_count on stack to return later
+    mov eax, ACTION_PLAY                        ; pass PLAY action ID
+    call record_action                          ; update streak and get repeat_count in EAX
+    mov dword [pet + PET_ACTIVITY], ACTION_PLAY ; update current activity to playing
+    push eax                                    ; save repeat_count on stack to return later
 
     cmp eax, 1                      ; is this the 1st play in a row?
     je .tier1                       ; if yes, jump to tier 1
@@ -279,11 +277,12 @@ state_play:
 ; Puts the pet to sleep; less restful and boring if repeated (returns streak)
 ; -----------------------------------------------------------------------------
 state_sleep:
-    push ebp                        ; save caller's base pointer
-    mov ebp, esp                    ; set up stack frame
-
-    mov eax, ACTION_SLEEP           ; pass SLEEP action ID
-    call record_action              ; update streak and get repeat_count in EAX
+    push ebp                                     ; save caller's base pointer
+    mov ebp, esp                                 ; set up stack frame
+    mov dword [pet + PET_ACTIVITY], ACTION_SLEEP ; update current activity to sleeping
+    mov eax, ACTION_SLEEP                        ; pass SLEEP action ID
+    call record_action                           ; update streak and get repeat_count in EAX
+    
     push eax                        ; save repeat_count on stack to return later
 
     cmp eax, 1                      ; is this the 1st sleep in a row?
@@ -359,6 +358,21 @@ state_tick:
     mov ecx, PET_HAPPINESS          ; pick happiness
     mov edx, DECAY_HAPPINESS        ; drop by 1
     call add_stat                   ; apply and clamp to 0..100
+
+    xor eax, eax                    ; set return value to 0
+    pop ebp                         ; restore caller's base pointer
+    ret                             ; return to caller
+
+; -----------------------------------------------------------------------------
+; state_clear_activity
+; Sets PET_ACTIVITY back to ACTION_NONE. main.asm calls this right after the
+; frame is drawn, so each action's sprite shows for exactly one redraw.
+; -----------------------------------------------------------------------------
+state_clear_activity:
+    push ebp                        ; save caller's base pointer
+    mov ebp, esp                    ; set up stack frame
+
+    mov dword [pet + PET_ACTIVITY], ACTION_NONE     ; pet is idle again
 
     xor eax, eax                    ; set return value to 0
     pop ebp                         ; restore caller's base pointer
