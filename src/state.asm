@@ -15,10 +15,7 @@
 %define DECAY_ENERGY     -1
 %define DECAY_HAPPINESS  -1
 
-; Random event IDs and stat penalties (for events.asm)
-%define EVENT_NONE               0
-%define EVENT_SICKNESS           1
-%define EVENT_TANTRUM            2
+; Stat penalties (for events.asm)
 %define SICKNESS_ENERGY_DELTA  -15
 %define TANTRUM_HAPPINESS_DELTA -15
 
