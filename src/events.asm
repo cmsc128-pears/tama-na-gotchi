@@ -6,7 +6,6 @@
 %define TANTRUM_CHANCE     5        ; rolls 5..9   -> tantrum   (5%)
 %define RNG_FALLBACK_SEED  2463534242  ; used if the seed would be 0
 
-; event ids returned by events_tick (same numbers as EVENT_* in state.asm)
 %define EVENT_NONE      0
 %define EVENT_SICKNESS  1
 %define EVENT_TANTRUM   2
