@@ -1,0 +1,6 @@
+io_init = 0
+keys = a b
+at end of input = -1 -1
+clock after 120 ms sleep: ok
+wall time is after 2023: ok
+wall time moved 1 or 2 seconds: ok

@@ -1,0 +1,19 @@
+io_init redirected = 0, SetConsoleMode calls = 0, flushes = 0
+io_init console = 1, SetConsoleMode calls = 2, flushes = 1
+input handle 1FF6 mode 0001
+output handle 1FF5 mode 0007
+skips releases, mouse and no-char keys: result=102 waits=4 last_wait=1000
+timeout: result=-2 last_wait=500 clock moved=500
+io_read_key waits forever: result=113 last_wait=4294967295
+skipped events do not stretch the limit: result=-2 waits=4 last_wait=0
+key already waiting at the deadline: result=120 last_wait=0
+io_shutdown restores: handle 1FF6 mode 0003, handle 1FF5 mode 0003, calls = 2
+redirected: key=122 end=-1 -1
+io_time_ms = 123456
+io_wall_time: 1 Jan 1970 = 0
+io_wall_time: 9999999 steps after 1970 = 0
+io_wall_time: 1 second after 1970 = 1
+io_wall_time: 14 Nov 2023 22:13:20 UTC = 1700000000
+io_wall_time: largest value = 4294967295
+io_wall_time: before 1970 = 0
+regs io_init=ok io_shutdown=ok io_read_key=ok io_wait_key=ok io_time_ms=ok io_wall_time=ok
