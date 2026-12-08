@@ -1,0 +1,13 @@
+fmt_uint(0) = "0" len=1 guard=ok regs=ok
+fmt_uint(9) = "9" len=1 guard=ok regs=ok
+fmt_uint(10) = "10" len=2 guard=ok regs=ok
+fmt_uint(100) = "100" len=3 guard=ok regs=ok
+fmt_uint(1000000000) = "1000000000" len=10 guard=ok regs=ok
+fmt_uint(2147483648) = "2147483648" len=10 guard=ok regs=ok
+fmt_uint(4294967295) = "4294967295" len=10 guard=ok regs=ok
+fmt_int(0) = "0" len=1 guard=ok regs=ok
+fmt_int(-1) = "-1" len=2 guard=ok regs=ok
+fmt_int(-100) = "-100" len=4 guard=ok regs=ok
+fmt_int(2147483647) = "2147483647" len=10 guard=ok regs=ok
+fmt_int(-2147483648) = "-2147483648" len=11 guard=ok regs=ok
+sweep 0..100000 mismatches: 0
