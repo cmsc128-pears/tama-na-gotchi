@@ -123,6 +123,15 @@ CFUNC save_load
         cmp     eax, 1
         jne     .fail               ; file too short
 
+        cmp     dword [save_buf], SAVE_MAGIC
+        jne     .fail               ; not a save file
+        cmp     dword [save_buf+4], STAT_MAX
+        ja      .fail               ; unsigned: also catches < 0
+        cmp     dword [save_buf+8], STAT_MAX
+        ja      .fail
+        cmp     dword [save_buf+12], STAT_MAX
+        ja      .fail
+
         mov     eax, [save_buf+4]
         mov     [pet+PET_FULLNESS], eax
         mov     eax, [save_buf+8]
