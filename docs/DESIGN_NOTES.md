@@ -102,6 +102,53 @@ Every now and then, life throws a curveball at your pet. Random events (triggere
 - **32-bit cdecl Discipline:** Every exported routine returns in `EAX`, uses only `EAX`, `ECX`, and `EDX` as scratch registers, and strictly preserves `EBX`, `ESI`, `EDI`, and `EBP`.
 
 
+## 2. Random Events (`src/events.asm`)
+
+> Every so often the pet gets sick or throws a tantrum, which lowers one of its stats, and the player has to fix it with the matching action.
+
+---
+
+### 2.1 Random Number Generator
+
+`events.asm` has its own small random number generator that uses the xorshift method. It keeps one 32-bit number in memory (`rng_state`). Each time a new random number is needed, it mixes that number up by shifting its bits left and right and combining them with XOR, then saves the result as the new state and returns it. This only needs `shl`, `shr` and `xor`, so it is short and fast.
+
+The generator needs a starting number, called the seed. `rng_seed` gets the seed from the processor's cycle counter with the `RDTSC` instruction. That counter goes up billions of times a second, so the seed is different every time the game starts, and so is the order of events. The state must never be zero, because then every later number would be zero too, so if the counter gives zero a fixed backup number is used instead.
+
+`rng_seed_with` sets a chosen seed, so tests always get the same events. `rng_range(n)` turns a random number into one from 0 to n − 1.
+
+---
+
+### 2.2 Rolling for an Event (`events_tick`)
+
+The game loop calls `events_tick` once per tick, right after `state_tick`. It picks a number from 0 to 99:
+
+| Number | Event | Event ID | What the player should do |
+|---|---|:---:|---|
+| 0–4 (5% chance) | Sickness | 1 | Let the pet sleep |
+| 5–9 (5% chance) | Tantrum | 2 | Play with the pet |
+| 10–99 | Nothing | 0 | |
+
+So on average something happens about once every ten ticks. The chances are set in one block of `%define` lines at the top of the file, so they are easy to tune.
+
+If an event was picked, `events_tick` passes its ID to `state_apply_event` in `state.asm`, which makes the actual change (energy −15 for sickness, happiness −15 for a tantrum, stopping at 0; see section 1.4). Keeping the stat change in `state.asm` means the amounts and the clamping live in one place. The event IDs come from `pet.inc`, so both files use the same numbers.
+
+---
+
+### 2.3 Showing the Event (`event_message`)
+
+`events_tick` returns the event ID in `EAX`. The game passes it to `event_message`, which returns the text to show the player:
+
+| Event ID | Message |
+|:---:|---|
+| 0 | *(empty)* |
+| 1 | Your pet got sick! Energy -15. Let it sleep. |
+| 2 | Your pet threw a tantrum! Happiness -15. Play with it. |
+
+Any other ID also gives the empty message, so a bad ID can't read past the end of the message table.
+
+**How the rest of the game uses it:** call `rng_seed` once at startup. Each tick, call `state_tick`, then `events_tick`. If `EAX` isn't 0, `push eax` / `call event_message` / `add esp, 4` and print the text it returns. Every routine follows the team's cdecl convention and leaves `EBX`, `ESI`, `EDI` and `EBP` unchanged.
+
+
 ## 3. Console I/O, Formatting, and Windows API (System Layer)
 
 > This section explains how the game talks to Windows behind the scenes—reading single keypresses without waiting for Enter, keeping track of real time, and turning numbers into printable text.
@@ -197,3 +244,35 @@ Because pet stats and timers are stored as binary integers, `fmt.asm` converts t
 
 - **Our Public Routines (`cdecl`):** Every routine in `io.asm` and `fmt.asm` uses the `CFUNC` macro (`nasm -f win32`) to export both underscore-prefixed and plain symbols. Arguments are pushed right-to-left, **the caller cleans up the stack** (`add esp, N`), return values come back in `EAX`, and `EBX`, `ESI`, `EDI`, and `EBP` are preserved.
 - **Win32 API Calls (`stdcall`):** Decorated as `_Name@N` (where `N` is total argument bytes). Arguments are pushed right-to-left, **the Win32 function cleans up the stack itself** (do not `add esp` after the call), and it preserves the same callee-saved registers (`EBX`, `ESI`, `EDI`, `EBP`).
+
+
+## 4. Save File (`src/save.asm`)
+
+> The pet keeps living while the game is closed. Its stats are saved when you quit, and when you come back it has aged by the time you were away, but never so much that it is wiped out.
+
+---
+
+### 4.1 Saving and Loading
+
+| Routine | When to call it | What it does |
+|---|---|---|
+| `save_write(save_default_name)` | When the game closes | Writes the pet's fullness, energy and happiness plus the current time to `saves/tamagotchi.sav`. Returns 1 if it worked, 0 if not. |
+| `save_load(save_default_name)` | At startup, after `state_init` | Reads the stats back into `pet` and ages the pet for the time it was away. Returns 1 if it loaded, 0 if there is no save yet. |
+
+The save file is 20 bytes: a `TAMA` tag that marks it as our file, the three stats, and the time it was saved. `save_load` refuses a file that is too short, doesn't start with the tag, or has a stat above 100. In that case it returns 0 and the pet keeps the fresh stats from `state_init`. `PET_ACTIVITY` is not saved, because it only picks the sprite for one redraw.
+
+The time comes from `io_wall_time` (section 3.3), the real clock in seconds since 1970, so it still works after the PC was restarted. Files are opened and written with the C runtime that MinGW already links (`fopen`, `fread`, `fwrite`, `fclose`).
+
+---
+
+### 4.2 Aging While the Game Was Closed (`save_age_pet`)
+
+After loading, `save_load` works out how many seconds the game was closed and calls `save_age_pet`. It runs `state_tick` once for every full minute away, so the pet loses stats at exactly the same rate as in the game (fullness −2, energy −1, happiness −1 per tick, stopping at 0).
+
+| Time away | Ticks run | A pet saved at 80 / 80 / 80 comes back at |
+|---|:---:|---|
+| Under 1 minute | 0 | 80 / 80 / 80 |
+| 10 minutes | 10 | 60 / 70 / 70 |
+| 30 minutes or more | 30 (the cap) | 20 / 50 / 50 |
+
+**The cap:** however long the game was closed, at most 30 ticks are counted, so a pet left for a week comes back hungry but alive. If the computer's clock was moved backwards, the time away counts as 0. The minutes-per-tick and the cap are two `%define` lines at the top of `save.asm` (`OFFLINE_SECS_PER_TICK`, `OFFLINE_MAX_TICKS`).
