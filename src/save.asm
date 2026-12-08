@@ -5,7 +5,11 @@
 %define SAVE_MAGIC         'TAMA'
 %define SAVE_SIZE          20
 
-extern pet                          ; state.asm
+; ----- offline aging ----
+%define OFFLINE_SECS_PER_TICK  60   ; one state_tick per 60 s the game was closed
+%define OFFLINE_MAX_TICKS      30   ; cap: at most 30 ticks however long it was closed
+
+extern pet, state_tick              ; state.asm
 extern io_wall_time                 ; io.asm: seconds since 1 Jan 1970
 
 ; file calls go through the C runtime that MinGW links (C names get a _ on win32)
@@ -42,6 +46,39 @@ segment .bss
 save_buf        resd 5              ; magic, fullness, energy, happiness, timestamp
 
 segment .text
+
+
+; int save_age_pet(int elapsed_seconds)
+; Runs state_tick once per full 60 s the game was closed, at most 30 times.
+; A negative time (clock moved back) counts as 0. Returns the ticks run.
+CFUNC save_age_pet
+        push    ebx
+        push    esi
+        mov     eax, [esp+12]       ; EAX = elapsed seconds (signed)
+        test    eax, eax
+        jge     .not_negative
+        xor     eax, eax
+.not_negative:
+        xor     edx, edx
+        mov     ecx, OFFLINE_SECS_PER_TICK
+        div     ecx                 ; EAX = full ticks while closed
+        cmp     eax, OFFLINE_MAX_TICKS
+        jbe     .capped
+        mov     eax, OFFLINE_MAX_TICKS
+.capped:
+        mov     ebx, eax            ; EBX = ticks left to run
+        mov     esi, eax            ; ESI = total, returned at the end
+.loop:
+        test    ebx, ebx
+        jz      .done
+        call    state_tick          ; same decay as in the game, clamped at 0
+        dec     ebx
+        jmp     .loop
+.done:
+        mov     eax, esi
+        pop     esi
+        pop     ebx
+        ret
 
 
 ; int save_write(char *filename)
@@ -95,7 +132,8 @@ CFUNC save_write
 
 
 ; int save_load(char *filename)
-; Reads the save into pet. Call on startup, after state_init. Returns 1 if loaded, 0 if there is no
+; Reads the save into pet and ages it for the time the game was closed.
+; Call on startup, after state_init. Returns 1 if loaded, 0 if there is no
 ; valid save (pet keeps the stats from state_init).
 CFUNC save_load
         push    ebx
@@ -138,6 +176,12 @@ CFUNC save_load
         mov     [pet+PET_ENERGY], eax
         mov     eax, [save_buf+12]
         mov     [pet+PET_HAPPINESS], eax
+
+        call    io_wall_time
+        sub     eax, [save_buf+16]  ; EAX = seconds the game was closed
+        push    eax
+        call    save_age_pet
+        add     esp, 4
 
         mov     eax, 1
         jmp     .done
