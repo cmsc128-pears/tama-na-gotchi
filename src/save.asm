@@ -11,14 +11,16 @@ extern io_wall_time                 ; io.asm: seconds since 1 Jan 1970
 ; file calls go through the C runtime that MinGW links (C names get a _ on win32)
 %ifidn __OUTPUT_FORMAT__, win32
   %define c_fopen  _fopen
+  %define c_fread  _fread
   %define c_fwrite _fwrite
   %define c_fclose _fclose
 %else
   %define c_fopen  fopen
+  %define c_fread  fread
   %define c_fwrite fwrite
   %define c_fclose fclose
 %endif
-extern c_fopen, c_fwrite, c_fclose
+extern c_fopen, c_fread, c_fwrite, c_fclose
 
 
 %macro CFUNC 1
@@ -34,6 +36,7 @@ segment .data
 CFUNC save_default_name
        db "saves/tamagotchi.sav", 0
 mode_wb         db "wb", 0
+mode_rb         db "rb", 0
 
 segment .bss
 save_buf        resd 5              ; magic, fullness, energy, happiness, timestamp
@@ -87,5 +90,50 @@ CFUNC save_write
         xor     eax, eax
 .done:
         pop     esi
+        pop     ebx
+        ret
+
+
+; int save_load(char *filename)
+; Reads the save into pet. Call on startup, after state_init. Returns 1 if loaded, 0 if there is no
+; valid save (pet keeps the stats from state_init).
+CFUNC save_load
+        push    ebx
+        mov     ebx, [esp+8]        ; EBX = filename
+
+        push    mode_rb
+        push    ebx
+        call    c_fopen
+        add     esp, 8
+        test    eax, eax
+        jz      .fail               ; no save file yet
+        mov     ebx, eax            ; EBX = FILE*
+
+        push    ebx
+        push    1
+        push    SAVE_SIZE
+        push    save_buf
+        call    c_fread             ; fread(buf, 20, 1, f)
+        add     esp, 16
+        push    eax                 ; keep records read across fclose
+        push    ebx
+        call    c_fclose
+        add     esp, 4
+        pop     eax
+        cmp     eax, 1
+        jne     .fail               ; file too short
+
+        mov     eax, [save_buf+4]
+        mov     [pet+PET_FULLNESS], eax
+        mov     eax, [save_buf+8]
+        mov     [pet+PET_ENERGY], eax
+        mov     eax, [save_buf+12]
+        mov     [pet+PET_HAPPINESS], eax
+
+        mov     eax, 1
+        jmp     .done
+.fail:
+        xor     eax, eax
+.done:
         pop     ebx
         ret
