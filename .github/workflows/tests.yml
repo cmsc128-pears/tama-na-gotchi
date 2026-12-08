@@ -34,5 +34,6 @@ jobs:
           install: >-
             mingw-w64-i686-gcc
             nasm
+            diffutils
       - name: Run tests
         run: sh tests/scripts/run_tests.sh
