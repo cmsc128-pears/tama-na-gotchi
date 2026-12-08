@@ -29,9 +29,10 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW32
+          suppress-deprecation-warnings: msystem-mingw32
           update: false
           install: >-
             mingw-w64-i686-gcc
-            mingw-w64-i686-nasm
+            nasm
       - name: Run tests
         run: sh tests/scripts/run_tests.sh
