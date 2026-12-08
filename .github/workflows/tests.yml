@@ -1,0 +1,39 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    # test_fmt, and test_io_logic (io.asm against the pretend Windows)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nasm and 32-bit gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm gcc-multilib
+      - name: Run tests
+        run: sh tests/scripts/run_tests.sh
+
+  windows:
+    # test_fmt, and test_io (io.asm against the real Windows functions)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install 32-bit MinGW and nasm
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          suppress-deprecation-warnings: msystem-mingw32
+          update: false
+          install: >-
+            mingw-w64-i686-gcc
+            nasm
+            diffutils
+      - name: Run tests
+        run: sh tests/scripts/run_tests.sh
