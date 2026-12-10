@@ -44,15 +44,18 @@ int main(void) {
     fresh(95, 50, 98); s = state_feed();  show("feed at 95/50/98", s);
     fresh(50, 90, 50); s = state_sleep(); show("sleep at 50/90/50", s);
     fresh(3, 5, 50);   s = state_play();  show("play at 3/5/50", s);
-    fresh(1, 0, 0);    state_tick();      show("tick at 1/0/0", -1);
+    fresh(1, 0, 0);    for (int i = 0; i < 6; i++) state_tick(); show("6 ticks at 1/0/0", -1);
     fresh(50, 3, 2);
     for (int i = 1; i <= 3; i++) { char l[24]; s = state_feed(); sprintf(l, "low feed #%d", i); show(l, s); }
 
     printf("-- decay --\n");
-    fresh(80, 80, 80); state_tick(); show("1 tick from 80", -1);
-    fresh(80, 80, 80); for (int i = 0; i < 10; i++) state_tick(); show("10 ticks from 80", -1);
-    fresh(80, 80, 80); for (int i = 0; i < 50; i++) state_tick(); show("50 ticks from 80", -1);
-    fresh(1, 1, 1);    state_tick(); show("1 tick from 1/1/1", -1);
+    int counts[] = {1, 2, 3, 6, 10, 50};
+    for (int i = 0; i < 6; i++) {
+        char l[24]; fresh(80, 80, 80);
+        for (int k = 0; k < counts[i]; k++) state_tick();
+        sprintf(l, "%d tick%s from 80", counts[i], counts[i] > 1 ? "s" : ""); show(l, -1);
+    }
+    fresh(1, 1, 1); for (int i = 0; i < 6; i++) state_tick(); show("6 ticks from 1/1/1", -1);
 
     printf("regs state_feed=%s state_play=%s state_sleep=%s state_tick=%s state_apply_event=%s\n",
         preserved((void *)state_feed, 0, 0) ? "ok" : "BAD", preserved((void *)state_play, 0, 0) ? "ok" : "BAD",
