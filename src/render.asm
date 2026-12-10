@@ -63,7 +63,7 @@ lbl_en      db "     Energy [", 0
 lbl_happy   db "  Happiness [", 0
 bar_end     db "]   ", 0
 newline     db 10, 0
-ctrl_txt    db "   [", KEY_FEED, "] Feed [", KEY_PLAY, "] Play [", KEY_SLEEP, "] Sleep [", KEY_QUIT, "] Quit", 10, 0
+ctrl_txt    db "   [", KEY_FEED, "] Feed [", KEY_PLAY, "] Play [", KEY_SLEEP, "] Sleep [", KEY_RESET, "] Reset [", KEY_QUIT, "] Quit", 10, 0
 
 ; one status message per mood, same index as the mood ID (like sprite_table)
 msg_idle        db "   Status: Just chilling.", 10, 0
