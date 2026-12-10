@@ -16,6 +16,7 @@ extern state_clear_activity
 extern build_frame, frame_buf
 extern rng_seed, events_tick, event_message
 extern io_init, io_shutdown, io_wait_key, io_time_ms
+extern save_load, save_write, save_default_name
 extern _fflush
 extern _GetConsoleOutputCP@0, _SetConsoleOutputCP@4
 
@@ -103,6 +104,9 @@ asm_main:
     call _SetConsoleOutputCP@4
 
     call state_init
+    push save_default_name          ; load the saved pet (if any) and age it
+    call save_load                  ; no save yet -> keeps the state_init stats
+    add esp, 4
     call rng_seed
     call io_init
     mov eax, ansi_init
@@ -172,6 +176,9 @@ asm_main:
     jmp .loop
 
 .quit:
+    push save_default_name          ; save the pet and the time before exiting
+    call save_write
+    add esp, 4
     mov eax, ansi_exit
     call print_string
     call io_shutdown
