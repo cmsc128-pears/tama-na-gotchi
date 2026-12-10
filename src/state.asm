@@ -1,11 +1,44 @@
 ; =============================================================================
-; state.asm - Virtual pet state storage and game rules
+; state.asm - the pet's stats and the rules that change them
+; =============================================================================
+;
+;   The pet's data is in here and every routine that modifies it:
+;   player actions, passive decay over time, and random events.
+;
+; PUBLIC ROUTINES
+;   state_init             reset everything for a new game
+;   state_feed             player action, returns streak count
+;   state_play             player action, returns streak count
+;   state_sleep            player action, returns streak count
+;   state_tick             apply passive decay (call once per time tick)
+;   state_clear_activity   set the pet back to idle
+;   state_apply_event      apply a random event by ID
+;   state_event_sickness   sickness event, returns new energy
+;   state_event_tantrum    tantrum event, returns new happiness
+;
+; STREAKS
+;   Choosing the same action again gives weaker or harsher results.
+;   There are three tiers: 1st, 2nd, and 3rd or later in a row.
+;   Only a DIFFERENT action resets the streak. Time ticks and random
+;   events leave it alone.
+;
+; BALANCE (fullness / energy / happiness)
+;              1st             2nd             3rd+
+;   Feed    +10  -1  +3      +5  -1   0      +2  -3  -3
+;   Play     -3  -6 +10      -3  -9  +5      -6 -12  +2
+;   Sleep    -3 +12   0      -3  +6  -3      -6  +2  -6
+;
+;   To rebalance, edit the %define values below and update this table.
+;
+; All stats are clamped to STAT_MIN..STAT_MAX (shared constants: pet.inc).
 ; =============================================================================
 
 %include "pet.inc"
 
-; Passive stat drop per time tick (uses tick_count divider for balanced pacing)
-; main.asm calls state_tick every 10s -> fullness drops every 20s, energy/happiness every 30s
+; --- Passive decay -----------------------------------------------------------
+; main.asm calls state_tick every 10s, so with these settings fullness drops
+; every 20s, and energy and happiness every 30s.
+
 %define DECAY_FULLNESS       -1
 %define DECAY_ENERGY         -1
 %define DECAY_HAPPINESS      -1
@@ -13,7 +46,8 @@
 %define ENERGY_TICK_EVERY     3
 %define HAPPINESS_TICK_EVERY  3
 
-; Stat penalties (for events.asm - kept at -15 to match event messages)
+; --- Random events -----------------------------------------------------------
+; If you change these, also update the event messages that mention "15"
 %define SICKNESS_ENERGY_DELTA  -15
 %define TANTRUM_HAPPINESS_DELTA -15
 
