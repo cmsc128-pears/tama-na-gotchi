@@ -3,6 +3,7 @@
 # Needs nasm and a 32-bit gcc. Run from the project root:  sh tests/scripts/run_tests.sh
 #   Linux:           test_fmt, and test_io_logic (io.asm against the pretend Windows in win32_stubs.asm)
 #   Windows (MinGW): test_fmt, and test_io (io.asm against the real Windows functions)
+#   Both:            test_state, test_events, test_save (game rules, random events, save file)
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 out=$(mktemp -d); fails=0
@@ -25,15 +26,29 @@ if [ "$(uname -s | cut -c1-5)" = "Linux" ]; then
     nasm -f elf32 tests/scripts/win32_stubs.asm -o "$out/stubs.o" &&
     gcc -m32 -fno-pie -no-pie -Itests/scripts tests/scripts/test_fmt.c "$out/fmt.o" -o "$out/test_fmt" 2>/dev/null &&
     gcc -m32 -fno-pie -no-pie -Itests/scripts tests/scripts/test_io_logic.c "$out/io.o" "$out/stubs.o" -o "$out/test_io_logic" 2>/dev/null || exit 1
+    for m in state events save; do nasm -f elf32 -Iinclude/ src/$m.asm -o "$out/$m.o" || exit 1; done
+    gcc -m32 -fno-pie -no-pie -Itests/scripts tests/scripts/test_state.c  "$out/state.o" -o "$out/test_state" 2>/dev/null &&
+    gcc -m32 -fno-pie -no-pie -Itests/scripts tests/scripts/test_events.c "$out/events.o" "$out/state.o" -o "$out/test_events" 2>/dev/null &&
+    gcc -m32 -fno-pie -no-pie -Itests/scripts tests/scripts/test_save.c   "$out/save.o" "$out/state.o" "$out/io.o" "$out/stubs.o" -o "$out/test_save" 2>/dev/null || exit 1
     name=test_fmt;      check "$out/test_fmt"
     name=test_io_logic; check "$out/test_io_logic"
+    name=test_state;    check "$out/test_state"
+    name=test_events;   check "$out/test_events"
+    name=test_save;     check "$out/test_save"
 else
     nasm -f win32 -Iinclude/ src/fmt.asm -o "$out/fmt.obj" &&
     nasm -f win32 -Iinclude/ src/io.asm  -o "$out/io.obj" &&
     gcc -m32 -Itests/scripts tests/scripts/test_fmt.c "$out/fmt.obj" -o "$out/test_fmt.exe" &&
     gcc -m32 -Itests/scripts tests/scripts/test_io.c "$out/io.obj" -o "$out/test_io.exe" || exit 1
-    name=test_fmt; check "$out/test_fmt.exe"
-    name=test_io;  check sh -c "printf ab | '$out/test_io.exe'"
+    for m in state events save; do nasm -f win32 -Iinclude/ src/$m.asm -o "$out/$m.obj" || exit 1; done
+    gcc -m32 -Itests/scripts tests/scripts/test_state.c  "$out/state.obj" -o "$out/test_state.exe" &&
+    gcc -m32 -Itests/scripts tests/scripts/test_events.c "$out/events.obj" "$out/state.obj" -o "$out/test_events.exe" &&
+    gcc -m32 -Itests/scripts tests/scripts/test_save.c   "$out/save.obj" "$out/state.obj" "$out/io.obj" -o "$out/test_save.exe" || exit 1
+    name=test_fmt;    check "$out/test_fmt.exe"
+    name=test_io;     check sh -c "printf ab | '$out/test_io.exe'"
+    name=test_state;  check "$out/test_state.exe"
+    name=test_events; check "$out/test_events.exe"
+    name=test_save;   check "$out/test_save.exe"
 fi
 rm -rf "$out"
 [ "$fails" -eq 0 ] && echo "ALL PASSED" || { echo "$fails FAILED"; exit 1; }

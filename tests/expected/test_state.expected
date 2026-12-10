@@ -1,0 +1,40 @@
+init                               F=80 E=80 H=80 act=0
+-- normal play (each from 50/50/50) --
+feed                               F=70 E=48 H=55 streak=1 act=1
+play                               F=45 E=40 H=70 streak=1 act=2
+sleep                              F=45 E=75 H=50 streak=1 act=3
+clear activity                     F=45 E=75 H=50 act=0
+-- repeat penalties --
+feed #1                            F=70 E=48 H=55 streak=1 act=1
+feed #2                            F=80 E=46 H=55 streak=2 act=1
+feed #3                            F=85 E=41 H=50 streak=3 act=1
+feed #4                            F=90 E=36 H=45 streak=4 act=1
+play #1                            F=55 E=70 H=60 streak=1 act=2
+play #2                            F=50 E=55 H=70 streak=2 act=2
+play #3                            F=40 E=35 H=75 streak=3 act=2
+play #4                            F=30 E=15 H=80 streak=4 act=2
+sleep #1                           F=45 E=45 H=50 streak=1 act=3
+sleep #2                           F=40 E=57 H=45 streak=2 act=3
+sleep #3                           F=30 E=62 H=35 streak=3 act=3
+sleep #4                           F=20 E=67 H=25 streak=4 act=3
+switch: feed                       F=70 E=48 H=55 streak=1 act=1
+switch: feed again                 F=80 E=46 H=55 streak=2 act=1
+switch: play                       F=75 E=36 H=75 streak=1 act=2
+switch: feed after play            F=95 E=34 H=80 streak=1 act=1
+tick keeps streak: feed            F=70 E=48 H=55 streak=1 act=1
+tick keeps streak: tick            F=68 E=47 H=54 act=1
+tick keeps streak: feed again      F=78 E=45 H=54 streak=2 act=1
+-- clamping --
+feed at 95/50/98                   F=100 E=48 H=100 streak=1 act=1
+sleep at 50/90/50                  F=45 E=100 H=50 streak=1 act=3
+play at 3/5/50                     F=0 E=0 H=70 streak=1 act=2
+tick at 1/0/0                      F=0 E=0 H=0 act=0
+low feed #1                        F=70 E=1 H=7 streak=1 act=1
+low feed #2                        F=80 E=0 H=7 streak=2 act=1
+low feed #3                        F=85 E=0 H=2 streak=3 act=1
+-- decay --
+1 tick from 80                     F=78 E=79 H=79 act=0
+10 ticks from 80                   F=60 E=70 H=70 act=0
+50 ticks from 80                   F=0 E=30 H=30 act=0
+1 tick from 1/1/1                  F=0 E=0 H=0 act=0
+regs state_feed=ok state_play=ok state_sleep=ok state_tick=ok state_apply_event=ok

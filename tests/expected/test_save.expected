@@ -1,0 +1,25 @@
+-- save_age_pet (from 80/80/80) --
+away      0 s -> ticks= 0 F=80 E=80 H=80
+away     59 s -> ticks= 0 F=80 E=80 H=80
+away     60 s -> ticks= 1 F=78 E=79 H=79
+away    125 s -> ticks= 2 F=76 E=78 H=78
+away    600 s -> ticks=10 F=60 E=70 H=70
+away   1800 s -> ticks=30 F=20 E=50 H=50
+away   3600 s -> ticks=30 F=20 E=50 H=50
+away  86400 s -> ticks=30 F=20 E=50 H=50
+away   -100 s -> ticks= 0 F=80 E=80 H=80
+30/70/100 away 86400 s -> ticks=30 F=0 E=40 H=70
+-- save_write --
+write 42/17/99 -> ok=1 size=20 tag=TAMA stats=42/17/99
+-- save_load --
+saved just now (42/17/99)            ok=1 F=42 E=17 H=99
+saved 10 minutes ago (80/80/80)      ok=1 F=60 E=70 H=70
+saved 2 days ago (80/80/80)          ok=1 F=20 E=50 H=50
+saved 1 hour ago (10/50/50)          ok=1 F=0 E=20 H=20
+saved 500 s in the future (80/80/80) ok=1 F=80 E=80 H=80
+-- bad save files (pet starts at 5/5/5) --
+no save file                         ok=0 F=5 E=5 H=5
+wrong tag                            ok=0 F=5 E=5 H=5
+only 4 bytes                         ok=0 F=5 E=5 H=5
+energy 101                           ok=0 F=5 E=5 H=5
+regs save_age_pet=ok save_write=ok save_load=ok
