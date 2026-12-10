@@ -10,6 +10,9 @@
 %define MSG_SHOW_MS    8000         ; how long an event message stays up
 %define IO_KEY_EOF     -1
 %define IO_KEY_TIMEOUT -2
+%define CONFIRM_NONE   0            ; values of the "confirming" flag
+%define CONFIRM_RESET  1            ; reset prompt is showing
+%define CONFIRM_QUIT   2            ; quit prompt is showing
 
 extern pet, state_init, state_feed, state_play, state_sleep, state_tick
 extern state_clear_activity
@@ -24,6 +27,9 @@ segment .data
 ansi_init   db 27, "[2J", 27, "[H", 27, "[?25l", 0    ; clear, home, hide cursor
 ansi_exit   db 27, "[0m", 27, "[?25h", 10, 0          ; reset, show cursor
 tail_seq    db 27, "[K", 27, "[J", 0                  ; erase rest of line + below
+confirm_reset_txt db 27, "[93m", "   Reset your pet? All progress is lost.  [Y] Yes  [N] No", 27, "[0m", 0
+confirm_quit_txt  db 27, "[93m", "   Quit the game? Your pet will be saved.  [Y] Yes  [N] No", 27, "[0m", 0
+reset_txt   db "   Your pet has been reset to a fresh start.", 0
 
 segment .bss
 out_buf     resb 8192               ; frame_buf copy with erase-to-end-of-line added
@@ -31,6 +37,7 @@ last_tick   resd 1
 msg_ptr     resd 1
 msg_time    resd 1
 old_cp      resd 1
+confirming  resd 1                  ; CONFIRM_NONE / CONFIRM_RESET / CONFIRM_QUIT
 
 segment .text
 global asm_main
@@ -76,6 +83,17 @@ draw_frame:
     jmp .copy
 
 .msg:
+    mov eax, [confirming]           ; a prompt takes priority over event messages
+    cmp eax, CONFIRM_NONE
+    je .event_msg
+    mov esi, confirm_reset_txt
+    cmp eax, CONFIRM_RESET
+    je .show_prompt
+    mov esi, confirm_quit_txt
+.show_prompt:
+    call copy_str
+    jmp .tail
+.event_msg:
     mov esi, [msg_ptr]              ; event message under the controls line
     test esi, esi
     jz .tail
@@ -114,6 +132,7 @@ asm_main:
     call io_time_ms
     mov [last_tick], eax
     mov dword [msg_ptr], 0
+    mov dword [confirming], CONFIRM_NONE
 
 .loop:
     call draw_frame
@@ -128,15 +147,51 @@ asm_main:
     cmp eax, IO_KEY_TIMEOUT
     je .timers
 
+    cmp dword [confirming], CONFIRM_NONE ; a prompt is open? then this key answers it
+    jne .confirm_key
+
     or al, 0x20                     ; accept upper-case keys too
     cmp al, KEY_QUIT
-    je .quit
+    je .ask_quit
     cmp al, KEY_FEED
     je .feed
     cmp al, KEY_PLAY
     je .play
     cmp al, KEY_SLEEP
     je .sleep
+    cmp al, KEY_RESET
+    je .ask_reset
+    jmp .timers
+
+.ask_reset:
+    mov dword [confirming], CONFIRM_RESET   ; next Y/N answers the prompt
+    jmp .timers
+
+.ask_quit:
+    mov dword [confirming], CONFIRM_QUIT
+    jmp .timers
+
+.confirm_key:
+    or al, 0x20                     ; accept Y/N in either case
+    cmp al, 'n'
+    je .cancel_prompt
+    cmp al, 'y'
+    jne .timers                     ; any other key is ignored, prompt stays open
+    cmp dword [confirming], CONFIRM_QUIT
+    je .quit                        ; Y on the quit prompt: leave the game
+    mov dword [confirming], CONFIRM_NONE    ; Y on the reset prompt: close it and reset
+    call state_init                 ; stats back to start, streaks and tick count cleared
+    call io_time_ms
+    mov [last_tick], eax            ; restart the decay timer
+    mov [msg_time], eax
+    mov dword [msg_ptr], reset_txt  ; show a confirmation message
+    push save_default_name          ; overwrite the save right away
+    call save_write
+    add esp, 4
+    jmp .timers
+
+.cancel_prompt:
+    mov dword [confirming], CONFIRM_NONE    ; N: close the prompt, nothing changes
     jmp .timers
 
 .feed:
