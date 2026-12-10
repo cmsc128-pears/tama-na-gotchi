@@ -4,53 +4,57 @@
 
 %include "pet.inc"
 
-; Passive stat drop per time tick
-%define DECAY_FULLNESS   -2
-%define DECAY_ENERGY     -1
-%define DECAY_HAPPINESS  -1
+; Passive stat drop per time tick (uses tick_count divider for balanced pacing)
+; main.asm calls state_tick every 10s -> fullness drops every 20s, energy/happiness every 30s
+%define DECAY_FULLNESS       -1
+%define DECAY_ENERGY         -1
+%define DECAY_HAPPINESS      -1
+%define FULLNESS_TICK_EVERY   2
+%define ENERGY_TICK_EVERY     3
+%define HAPPINESS_TICK_EVERY  3
 
-; Stat penalties (for events.asm)
+; Stat penalties (for events.asm - kept at -15 to match event messages)
 %define SICKNESS_ENERGY_DELTA  -15
 %define TANTRUM_HAPPINESS_DELTA -15
 
 ; Feed stat changes (1st time, 2nd in a row, 3rd+ overfeeding)
-%define FEED_1_FULL   20
-%define FEED_1_EN     -2
-%define FEED_1_HAPPY   5
+%define FEED_1_FULL   10
+%define FEED_1_EN     -1
+%define FEED_1_HAPPY   3
 
-%define FEED_2_FULL   10
-%define FEED_2_EN     -2
+%define FEED_2_FULL    5
+%define FEED_2_EN     -1
 %define FEED_2_HAPPY   0
 
-%define FEED_3_FULL    5
-%define FEED_3_EN     -5
-%define FEED_3_HAPPY  -5
+%define FEED_3_FULL    2
+%define FEED_3_EN     -3
+%define FEED_3_HAPPY  -3
 
 ; Play stat changes (1st time, 2nd in a row, 3rd+ exhaustion)
-%define PLAY_1_FULL   -5
-%define PLAY_1_EN    -10
-%define PLAY_1_HAPPY  20
+%define PLAY_1_FULL   -3
+%define PLAY_1_EN     -6
+%define PLAY_1_HAPPY  10
 
-%define PLAY_2_FULL   -5
-%define PLAY_2_EN    -15
-%define PLAY_2_HAPPY  10
+%define PLAY_2_FULL   -3
+%define PLAY_2_EN     -9
+%define PLAY_2_HAPPY   5
 
-%define PLAY_3_FULL  -10
-%define PLAY_3_EN    -20
-%define PLAY_3_HAPPY   5
+%define PLAY_3_FULL   -6
+%define PLAY_3_EN    -12
+%define PLAY_3_HAPPY   2
 
 ; Sleep stat changes (1st time, 2nd in a row, 3rd+ oversleeping)
-%define SLEEP_1_FULL  -5
-%define SLEEP_1_EN    25
+%define SLEEP_1_FULL  -3
+%define SLEEP_1_EN    12
 %define SLEEP_1_HAPPY  0
 
-%define SLEEP_2_FULL  -5
-%define SLEEP_2_EN    12
-%define SLEEP_2_HAPPY -5
+%define SLEEP_2_FULL  -3
+%define SLEEP_2_EN     6
+%define SLEEP_2_HAPPY -3
 
-%define SLEEP_3_FULL -10
-%define SLEEP_3_EN     5
-%define SLEEP_3_HAPPY -10
+%define SLEEP_3_FULL  -6
+%define SLEEP_3_EN     2
+%define SLEEP_3_HAPPY -6
 
 
 segment .bss
@@ -59,6 +63,7 @@ pet:            resb PET_SIZE       ; 16 bytes: fullness (+0), energy (+4), happ
 
 last_action:    resd 1              ; remembers the last action pressed (1=feed, 2=play, 3=sleep)
 repeat_count:   resd 1              ; counts how many times that action was pressed in a row
+tick_count:     resd 1              ; counts how many times state_tick has run (for paced decay)
 
 
 segment .text
@@ -135,6 +140,7 @@ state_init:
 
     mov dword [last_action], ACTION_NONE         ; clear last action history
     mov dword [repeat_count], 0                  ; reset streak counter to 0
+    mov dword [tick_count], 0                    ; reset tick counter to 0
 
     xor eax, eax                    ; set return value to 0
     pop ebp                         ; restore caller's base pointer
@@ -340,25 +346,56 @@ state_sleep:
 
 ; -----------------------------------------------------------------------------
 ; state_tick
-; Drops stats over time (fullness -2, energy -1, happiness -1), clamped at 0.
+; Drops stats at a balanced pace using tick_count (clamped at 0):
+;   - Fullness drops -1 every 2 ticks (20s in-game)
+;   - Energy and Happiness drop -1 every 3 ticks (30s in-game)
 ; Keeps the player's action repeat streak unchanged.
 ; -----------------------------------------------------------------------------
 state_tick:
     push ebp                        ; save caller's base pointer
     mov ebp, esp                    ; set up stack frame
 
+    inc dword [tick_count]          ; advance the tick counter by 1
+
+    ; Check if it's time to drop fullness (every 2 ticks)
+    mov eax, [tick_count]           ; load current tick count
+    xor edx, edx                    ; clear EDX before unsigned division
+    mov ecx, FULLNESS_TICK_EVERY    ; divisor = 2
+    div ecx                         ; EDX = tick_count % 2
+    test edx, edx                   ; is the remainder 0?
+    jnz .check_energy               ; if not divisible by 2, skip fullness drop
+
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, DECAY_FULLNESS         ; drop by 2
+    mov edx, DECAY_FULLNESS         ; drop by 1
     call add_stat                   ; apply and clamp to 0..100
+
+.check_energy:
+    ; Check if it's time to drop energy (every 3 ticks)
+    mov eax, [tick_count]           ; load current tick count
+    xor edx, edx                    ; clear EDX before unsigned division
+    mov ecx, ENERGY_TICK_EVERY      ; divisor = 3
+    div ecx                         ; EDX = tick_count % 3
+    test edx, edx                   ; is the remainder 0?
+    jnz .check_happiness            ; if not divisible by 3, skip energy drop
 
     mov ecx, PET_ENERGY             ; pick energy
     mov edx, DECAY_ENERGY           ; drop by 1
     call add_stat                   ; apply and clamp to 0..100
 
+.check_happiness:
+    ; Check if it's time to drop happiness (every 3 ticks)
+    mov eax, [tick_count]           ; load current tick count
+    xor edx, edx                    ; clear EDX before unsigned division
+    mov ecx, HAPPINESS_TICK_EVERY   ; divisor = 3
+    div ecx                         ; EDX = tick_count % 3
+    test edx, edx                   ; is the remainder 0?
+    jnz .done                       ; if not divisible by 3, skip happiness drop
+
     mov ecx, PET_HAPPINESS          ; pick happiness
     mov edx, DECAY_HAPPINESS        ; drop by 1
     call add_stat                   ; apply and clamp to 0..100
 
+.done:
     xor eax, eax                    ; set return value to 0
     pop ebp                         ; restore caller's base pointer
     ret                             ; return to caller
