@@ -6,8 +6,8 @@
 %include "pet.inc"
 
 %define TICK_MS        9999         ; stat decay + event roll interval
-%define REDRAW_MS      250          ; redraw 4x per second
-%define MSG_SHOW_MS    4000         ; how long an event message stays up
+%define REDRAW_MS      500          ; redraw 4x per second
+%define MSG_SHOW_MS    8000         ; how long an event message stays up
 %define IO_KEY_EOF     -1
 %define IO_KEY_TIMEOUT -2
 
