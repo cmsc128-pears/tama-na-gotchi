@@ -21,7 +21,6 @@ global render_controls
 
 segment .bss
 frame_buf       resb 4096   ;   whole screen
-digits_buf      resb 12     ; scratch space for number -> text (optional)
 render_message  resd 1      ; address of message text
 render_controls resd 1      ; address of replacement control text
 
@@ -30,7 +29,6 @@ segment .data
 ; start with the clear version for the turn-based prototype
 ; try home_seq alone later for flicker-free redraws
 clear_seq   db 27, "[2J", 27, "[H", 0
-home_seq    db 27, "[H", 0
 msg_indent          db "   ", 0
 
 ; ANSI colors (foreground only, so the ESC[K that main.asm adds is harmless).
