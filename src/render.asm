@@ -11,14 +11,19 @@
 
 extern pet                  ; pet state block (defined in state.asm)
 extern sprite_table         ; mood ID -> sprite address (in sprites.asm)
+extern fmt_uint             ; writes digits plus a 0 byte at buf
 
 global frame_buf            ; main.asm prints this
 global build_frame          ; main.asm calls this
 global get_mood             ; exported so a test program can call it
+global render_message       ; a line main.asm can write to for the event message
+global render_controls
 
 segment .bss
-frame_buf    resb 4096      ;   whole screen
-digits_buf  resb 12         ; scratch space for number -> text (optional)
+frame_buf       resb 4096   ;   whole screen
+digits_buf      resb 12     ; scratch space for number -> text (optional)
+render_message  resd 1      ; address of message text
+render_controls resd 1      ; address of replacement control text
 
 segment .data
 ; ANSI codes: 27 = ESC.
@@ -26,6 +31,7 @@ segment .data
 ; try home_seq alone later for flicker-free redraws
 clear_seq   db 27, "[2J", 27, "[H", 0
 home_seq    db 27, "[H", 0
+msg_indent          db "   ", 0
 
 ; ANSI colors (foreground only, so the ESC[K that main.asm adds is harmless).
 col_reset   db 27, "[0m", 0
@@ -33,37 +39,21 @@ col_red     db 27, "[91m", 0
 col_yellow  db 27, "[93m", 0
 col_green   db 27, "[92m", 0
 col_pink    db 27, "[95m", 0
-col_blue    db 27, "[94m", 0
-col_navy    db 27, "[34m", 0
-col_cyan    db 27, "[36m", 0
-col_aqua    db 27, "[96m", 0
 
-; sprite color per mood, same index as the mood ID (like sprite_table).
-; Edit this table to recolor a mood.
-sprite_colors:
-    dd col_pink         ; 0 MOOD_IDLE
-    dd col_yellow       ; 1 MOOD_HAPPY
-    dd col_red          ; 2 MOOD_HUNGRY
-    dd col_blue         ; 3 MOOD_TIRED
-    dd col_navy         ; 4 MOOD_SLEEPING
-    dd col_green        ; 5 MOOD_EATING
-    dd col_cyan         ; 6 MOOD_SAD
-    dd col_aqua         ; 7 MOOD_PLAYING
+title_text  db "╔══════════════════════════════════════╗", 10
+            db "║            TAMA-NA-GOTCHI            ║", 10
+            db "╚══════════════════════════════════════╝", 10, 10, 0
 
-; build fails if the table is not MOOD_COUNT*4 bytes
-times (($ - sprite_colors) - MOOD_COUNT * 4) db 0
-times (MOOD_COUNT * 4 - ($ - sprite_colors)) db 0
-
-title_text  db "========================================", 10
-            db "            TAMA-NA-GOTCHI", 10
-            db "========================================", 10, 10, 0
 
 lbl_full    db "   Fullness [", 0
 lbl_en      db "     Energy [", 0
 lbl_happy   db "  Happiness [", 0
 bar_end     db "]   ", 0
 newline     db 10, 0
-ctrl_txt    db "   [", KEY_FEED, "] Feed [", KEY_PLAY, "] Play [", KEY_SLEEP, "] Sleep [", KEY_RESET, "] Reset [", KEY_QUIT, "] Quit", 10, 0
+divider_txt db "  ────────────────────────────────────", 10, 0
+ctrl_txt    db "    [", KEY_FEED, "] Feed   [", KEY_PLAY, "] Play   [", KEY_SLEEP, "] Sleep", 10
+            db "         [", KEY_QUIT, "] Quit    [", KEY_RESET, "] Reset", 0
+
 
 ; one status message per mood, same index as the mood ID (like sprite_table)
 msg_idle        db "   Status: Just chilling.", 10, 0
@@ -183,32 +173,6 @@ append_str:
 .end:
     ret
 
-; num_to_dec: write eax (0...100) as decimal text at edi, advance edi
-num_to_dec:
-    push ebx                    ; save ebx (build_frame keeps mood ID in here)
-    xor ebx, ebx                ; ebx = how many digits were pushed (starts at 0)    
-    mov ecx, 10;                ; ecx = divisor
-    
-.get_ones:
-    xor edx, edx                ; set edx to 0 since this will store the remainder
-    div ecx                     ; eax = eax / 10 (other digits), edx = eax mod 10 (ones digit)
-    add dl, '0'                 ; number 0 - 9 -> character '0' to '9'
-    push edx                    ; push ones digit to the stack
-    inc ebx                     ; digit count + 1
-    cmp eax, 0
-    jnz .get_ones               ; loop as long as there is remaining digit
-
-.write:
-    pop edx                     ; pop top of stack and store it in edx
-    mov [edi], dl               ; write value in edi
-    inc edi                     ; move write cursor to next free slot in buffer
-    dec ebx                     ; digit count - 1
-    cmp ebx, 0                  ; loop as long as stack is not empty
-    jnz .write
-
-    pop ebx                     ; restore caller's ebx
-    ret
-
 ; build_bar: write 10 cells, e.g. "▆▆▆       " at edi for value in eax
 ; (E2 96 86 = U+2586 lower three quarters block), an empty cell is one space.
 build_bar:
@@ -291,11 +255,13 @@ build_frame:
     mov  ebx, eax                  ; ebx = mood ID (safe: popa restores ebx)
 
     ; 4) sprite: look up the drawer for this mood
-    mov  esi, [sprite_colors + ebx * 4] ; color for this mood
+    mov  esi, col_pink
     call append_str
     mov  esi, [sprite_table + ebx * 4] ; esi = address of this mood's sprite
     call append_str
     mov  esi, col_reset            ; stop coloring after the sprite
+    call append_str
+    mov  esi, newline
     call append_str
     mov  esi, newline
     call append_str
@@ -311,8 +277,12 @@ build_frame:
     mov  esi, bar_end
     call append_str
 
-    mov eax, [pet + PET_FULLNESS]
-    call num_to_dec
+    mov eax, [pet + PET_FULLNESS]       ; stat value
+    push edi                            ; argument 2: buf = write cursor
+    push eax                            ; argument 1: value
+    call fmt_uint                       ; writes digits at edi; eax = how many digits
+    add esp, 8                          ; caller cleans up 2 arguments (2 x 4 bytes)
+    add edi, eax                        ; move cursor past the digits
 
     mov esi, newline
     call append_str
@@ -327,8 +297,12 @@ build_frame:
     mov  esi, bar_end
     call append_str
 
-    mov eax, [pet + PET_ENERGY]
-    call num_to_dec
+    mov eax, [pet + PET_ENERGY]         ; stat value
+    push edi                            ; argument 2: buf = write cursor
+    push eax                            ; argument 1: value
+    call fmt_uint                       ; writes digits at edi; eax = how many digits
+    add esp, 8                          ; caller cleans up 2 arguments (2 x 4 bytes)
+    add edi, eax                        ; move cursor past the digits
 
     mov esi, newline
     call append_str
@@ -343,20 +317,54 @@ build_frame:
     mov  esi, bar_end
     call append_str
 
-    mov eax, [pet + PET_HAPPINESS]
-    call num_to_dec
+    mov eax, [pet + PET_HAPPINESS]      ; stat value
+    push edi                            ; argument 2: buf = write cursor
+    push eax                            ; argument 1: value
+    call fmt_uint                       ; writes digits at edi; eax = how many digits
+    add esp, 8                          ; caller cleans up 2 arguments (2 x 4 bytes)
+    add edi, eax                        ; move cursor past the digits
 
     mov esi, newline
     call append_str
 
     ; 6) status line
+    mov esi, newline
+    call append_str
+
     mov esi, [status_table + ebx*4]
     call append_str
 
-    ; 7) controls line (ctrl_txt)
-    mov esi, ctrl_txt
+    ; 7) event message
+    mov esi,[render_message]            ; esi = message text, 0 if none
+    test esi, esi                       ; check if there is a message
+    jz .no_event                        ; no message, skip append
+    push esi                            ; keep text address (since append_str changes esi)
+    mov  esi, col_yellow
     call append_str
+    mov esi, msg_indent
+    call append_str                     ; copy buffer space
+    pop esi                             ; get text address back
+    call append_str                     ; copy message text
+
+.no_event:
+    mov  esi, col_reset          ; always end the event line in the normal color
+    call append_str
+    mov  esi, newline
+    call append_str
+
+    ; 8) controls line (ctrl_txt)
+    mov esi, divider_txt                ; divider
+    call append_str
+
+    mov esi, [render_controls]          ; esi = replacement text, 0 if none
+    test esi, esi                       ; check if there is a need for replacement
+    jnz .have_controls                  ; yes, change it
+    mov esi, ctrl_txt                   ; no need, preserve normal controls
+
+.have_controls:
+    call append_str                     ; copy replacement controls
     mov byte [edi], 0
+
 
     popa                           ; restore every register
     ret
