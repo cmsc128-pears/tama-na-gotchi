@@ -3,7 +3,7 @@
 #
 #   make          build tama.exe
 #   make run      build and play
-#   make test     build the test program and run tests/run_tests.sh
+#   make check    build and run all tests (tests/scripts/run_tests.sh)
 #   make clean    remove all build output
 #
 # Run from Git Bash or MSYS2 with mingw-w64-i686-toolchain and nasm on PATH.
@@ -42,7 +42,6 @@ TEST_DIR  := tests
 BUILD_DIR := build
 
 TARGET      := tama.exe
-TEST_TARGET := $(BUILD_DIR)/test_game.exe
 
 # --- Game modules (main.asm is kept separate so tests can swap it out) -------
 MODULES := state render sprites fmt io events save asm_io
@@ -55,7 +54,7 @@ DRIVER_OBJ  := $(BUILD_DIR)/driver.o
 # Every assembly file depends on the shared include files
 INCLUDES := $(wildcard include/*.inc)
 
-.PHONY: all run test clean dirs
+.PHONY: all run check clean dirs
 
 all: $(TARGET)
 
@@ -63,18 +62,11 @@ all: $(TARGET)
 $(TARGET): $(DRIVER_OBJ) $(MAIN_OBJ) $(MODULE_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^
 
-# --- Link the test program (test_game.asm replaces main.asm) -----------------
-$(TEST_TARGET): $(DRIVER_OBJ) $(BUILD_DIR)/test_game.o $(MODULE_OBJS)
-	$(CC) $(LDFLAGS) -o $@ $^
-
 # --- Compile rules -----------------------------------------------------------
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.asm $(INCLUDES) | dirs
 	$(NASM) $(NASMFLAGS) -o $@ $<
 
 $(BUILD_DIR)/asm_io.o: $(ASMIO_SRC) $(INCLUDES) | dirs
-	$(NASM) $(NASMFLAGS) -o $@ $<
-
-$(BUILD_DIR)/test_game.o: $(TEST_DIR)/test_game.asm $(INCLUDES) | dirs
 	$(NASM) $(NASMFLAGS) -o $@ $<
 
 $(BUILD_DIR)/driver.o: $(DRIVER_SRC) | dirs
@@ -87,8 +79,10 @@ dirs:
 run: $(TARGET)
 	./$(TARGET)
 
-test: $(TEST_TARGET)
-	@bash $(TEST_DIR)/run_tests.sh $(TEST_TARGET)
+# The tests are C programs (tests/scripts/test_*.c) that call the assembly
+# routines; run_tests.sh builds and runs them itself, so check needs no build step.
+check:
+	@bash $(TEST_DIR)/scripts/run_tests.sh
 
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)

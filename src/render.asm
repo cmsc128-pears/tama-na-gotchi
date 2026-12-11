@@ -209,32 +209,34 @@ num_to_dec:
     pop ebx                     ; restore caller's ebx
     ret
 
-; build_bar: write 10 chars, e.g. "###-------" ar edi for value in eax
-; bar = 10 slots; value/10 of it are '#', the rest '-'
+; build_bar: write 10 cells, e.g. "▆▆▆       " at edi for value in eax
+; (E2 96 86 = U+2586 lower three quarters block), an empty cell is one space.
 build_bar:
     mov ecx, 10                 ; ecx = divisor
     xor edx, edx                ; clear edx for div
     div ecx                     ; eax = value/10 = number of filled slots
-    mov ecx, eax                ; ecx = number of '#' to write
+    mov ecx, eax                ; ecx = number of full cells to write
     mov edx, 10                 ; edx = total slots
-    sub edx, ecx                ; edx = number of '-' to write
+    sub edx, ecx                ; edx = number of empty cells to write
 
-; write '#'
+; write full cells
 .fill:
-    cmp ecx, 0                  ; check if there is still '#' to be written
+    cmp ecx, 0                  ; check if there is still a full cell to be written
     jle .empty_part             ; if none, move on
-    mov byte [edi], '#'         ; write one '#'
-    inc edi                     ; move writer cursor forward
-    dec ecx                     ; one less '#' to be written
+    mov byte [edi],   0xE2      ; U+2586 LOWER THREE QUARTERS BLOCK in UTF-8: E2 96 86
+    mov byte [edi+1], 0x96
+    mov byte [edi+2], 0x86
+    add edi, 3                  ; move writer cursor forward 3 bytes
+    dec ecx                     ; one less full cell to be written
     jmp .fill
 
-; write '-'
+; write empty cells
 .empty_part:
-    cmp edx, 0                  ; check if there is still '-' to be written
+    cmp edx, 0                  ; check if there is still an empty cell to be written
     jle .done                   ; if none, move on
-    mov byte [edi], '-'         ; write one '-'
-    inc edi                     ; move writer cursor forward
-    dec edx                     ; one less '-' to be written
+    mov byte [edi], ' '         ; blank cell
+    inc edi                     ; move writer cursor forward 1 byte
+    dec edx                     ; one less empty cell to be written
     jmp .empty_part
 
 .done:
