@@ -9,7 +9,7 @@ This document is the single source of truth for all gameplay rules and numbers i
 Your pet has three stats. Every stat is clamped to **0–100** (never below 0, never above 100) and starts at **80** on a new game or reset.
 
 | Stat | Starting Value | Min | Max |
-|---|:---:|:---:|:---:|
+| --- | :---: | :---: | :---: |
 | **Fullness** | 80 | 0 | 100 |
 | **Energy** | 80 | 0 | 100 |
 | **Happiness** | 80 | 0 | 100 |
@@ -21,7 +21,7 @@ Your pet has three stats. Every stat is clamped to **0–100** (never below 0, n
 Keys are case-insensitive (both lowercase and uppercase work):
 
 | Key | Action | Behavior |
-|:---:|---|---|
+| :---: | --- | --- |
 | **F** | Feed | Feeds the pet and briefly shows the eating sprite |
 | **P** | Play | Plays with the pet and briefly shows the playing sprite |
 | **S** | Sleep | Puts the pet to sleep and briefly shows the sleeping sprite |
@@ -40,7 +40,7 @@ Repeating the exact same action consecutively weakens its benefit and adds penal
 ### Feed (F)
 
 | Consecutive Use | Fullness | Energy | Happiness | Notes |
-|:---:|:---:|:---:|:---:|---|
+| :---: | :---: | :---: | :---: | --- |
 | 1st | +10 | -1 | +3 | Normal meal |
 | 2nd | +5 | -1 | 0 | Getting full; less rewarding |
 | 3rd+ | +2 | -3 | -3 | Overfeeding causes sluggishness and discomfort |
@@ -48,7 +48,7 @@ Repeating the exact same action consecutively weakens its benefit and adds penal
 ### Play (P)
 
 | Consecutive Use | Fullness | Energy | Happiness | Notes |
-|:---:|:---:|:---:|:---:|---|
+| :---: | :---: | :---: | :---: | --- |
 | 1st | -3 | -6 | +10 | Fun play session |
 | 2nd | -3 | -9 | +5 | Getting tired; less fun |
 | 3rd+ | -6 | -12 | +2 | Overplaying drains energy and increases hunger |
@@ -56,7 +56,7 @@ Repeating the exact same action consecutively weakens its benefit and adds penal
 ### Sleep (S)
 
 | Consecutive Use | Fullness | Energy | Happiness | Notes |
-|:---:|:---:|:---:|:---:|---|
+| :---: | :---: | :---: | :---: | --- |
 | 1st | -3 | +12 | 0 | Restful nap |
 | 2nd | -3 | +6 | -3 | Oversleeping is less restful and mildly boring |
 | 3rd+ | -6 | +2 | -6 | Prolonged sleep causes boredom and hunger |
@@ -68,7 +68,7 @@ Repeating the exact same action consecutively weakens its benefit and adds penal
 The game loop runs a tick every **10 seconds** (`state_tick`). Stats drop on a paced schedule using an internal tick counter:
 
 | Stat | Drop | Frequency | Effective Rate |
-|---|:---:|---|---|
+| --- | :---: | --- | --- |
 | **Fullness** | -1 | Every 2 ticks | -1 every 20s (-3 per minute) |
 | **Energy** | -1 | Every 3 ticks | -1 every 30s (-2 per minute) |
 | **Happiness** | -1 | Every 3 ticks | -1 every 30s (-2 per minute) |
@@ -85,7 +85,7 @@ The displayed sprite and status line are chosen in this priority order:
 4. **Idle** (otherwise).
 
 | Priority | Mood | Status Line | When It Shows |
-|:---:|---|---|---|
+| :---: | --- | --- | --- |
 | 1 | **Eating** (`MOOD_EATING`) | Nom noms! | Right after pressing **F** |
 | 1 | **Playing** (`MOOD_PLAYING`) | Having so much fun! | Right after pressing **P** |
 | 1 | **Sleeping** (`MOOD_SLEEPING`) | Honk shoo mimimimi ~ | Right after pressing **S** |
@@ -112,7 +112,7 @@ The displayed sprite and status line are chosen in this priority order:
 Once per tick (every 10 seconds), `events_tick` rolls a number from 0 to 99:
 
 | Roll | Chance | Event | Stat Effect | Message Duration |
-|:---:|:---:|---|---|---|
+| :---: | :---: | --- | --- | --- |
 | 0–4 | 5% | **Sickness** | Energy -15 (clamped at 0) | 8 seconds |
 | 5–9 | 5% | **Tantrum** | Happiness -15 (clamped at 0) | 8 seconds |
 | 10–99 | 90% | **None** | No change | — |
