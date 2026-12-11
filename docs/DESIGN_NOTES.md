@@ -331,3 +331,111 @@ A tick is about every 10 seconds. `io_time_ms` is only for short gaps; the save 
 ### 5.4 Quitting
 
 `q` asks `Quit the game? Your pet will be saved.  [Y] Yes  [N] No`. **Y** calls `save_write`, then `io_shutdown` (which restores the console), then exits. **N** returns to the loop.
+
+## 6. Rendering (`src/render.asm, src/sprites.asm`)
+
+> `render.asm` turns the pet's stats into visuals on screen. It picks a mood, looks up a matching picture, draws the stat bars, and hands off the finished screen to main.asm to print.
+
+---
+
+### 6.1. The Big Idea
+
+Think of `build_frame` as a scribe with pencil writing one long strip of paper. The pencil is the **write cursor** (`EDI`). Every helper writes its piece at the pencil and leaves the pencil at the end of what it wrote, so the next piece continues right after it. When the strip is complete, `main.asm` prints it in one go.
+
+| Routine | Signature | What It Does | Return Value (`EAX`) |
+|---|---|---|---|
+| **`get_mood`** | `int get_mood(int fullness, int energy, int happiness, int activity)` | Picks the mood ID for the pet | Mood ID (0–7) |
+| **`build_frame`** | `void build_frame(void)` | Builds the full screen text in `frame_buf` | *(none)* |
+
+`render.asm` has no pet rules and no Windows code. It only reads `pet` and never changes it. `main.asm` calls `build_frame`, prints `frame_buf`, then calls `state_clear_activity`.
+
+---
+
+### 6.2 Choosing the Mood (`get_mood`)
+
+The mood is decided by the first rule below that applies:
+
+| Priority | Rule | Mood |
+|:---:|---|---|
+| 1 | The pet is doing an action right now (`PET_ACTIVITY`) | Feed → **Eating**, Play → **Playing**, Sleep → **Sleeping** |
+| 2 | The lowest stat is below `LOW_THRESHOLD` (30) | Fullness → **Hungry**, Energy → **Tired**, Happiness → **Sad** |
+| 3 | The lowest stat is at or above `HIGH_THRESHOLD` (70) | **Happy** |
+| 4 | Anything else | **Idle** |
+
+**How "lowest stat" works:** `get_mood` starts by assuming fullness is the lowest, then replaces it with energy only if energy is *strictly* lower, then with happiness only if that is strictly lower than the current lowest. So if stats tie, the earlier one wins (fullness, then energy, then happiness). Checking only the lowest stat covers all three at once: if the lowest is at least 70, every stat is.
+
+**Why activity comes first:** pressing **F** should show the pet eating even if it is still a little hungry. `state_clear_activity` runs right after the redraw, so each action's sprite shows for exactly one frame (see section 5.2).
+
+**Under the Hood:** `get_mood` is a normal cdecl routine. The four arguments are at `[ebp+8]`, `[ebp+12]`, `[ebp+16]`, `[ebp+20]`, and it only uses `EAX`, `ECX`, and `EDX`. `build_frame` pushes them right-to-left and removes them with `add esp, 16`.
+
+---
+
+### 6.3 Moods, Pictures, and Messages
+
+Every mood ID is an index into two parallel tables: `sprite_table` (in `sprites.asm`) and `status_table` (in `render.asm`). Each table entry is a 4-byte address, so the lookup is `[table + mood * 4]`.
+
+| ID | Mood | Face | Status Message |
+|:---:|---|:---:|---|---|
+| 0 | `MOOD_IDLE` | `● ω ●` | Just chilling. |
+| 1 | `MOOD_HAPPY` | `ᵔ ◡ ᵔ` | Over the moon! |
+| 2 | `MOOD_HUNGRY` | `>  ᆺ <` | Tumtum hurts. |
+| 3 | `MOOD_TIRED` | `‾ ⌓ ‾` | Eepy. |
+| 4 | `MOOD_SLEEPING` | `∪ ω ∪` + `zzZ` | Honk shoo mimimimi ~ |
+| 5 | `MOOD_EATING` | `● ⤙ ●` | Nom noms! |
+| 6 | `MOOD_SAD` | `T ◠ T` | Blossom is sad. |
+| 7 | `MOOD_PLAYING` | `● ᴗ –` | Having so much fun! |
+
+All eight sprites share the same flower-topped body, and only the face changes. `sprites.asm` is data only: it contains no code and exports just `sprite_table`.
+
+**Under the Hood:** The last two lines of `sprites.asm` are a safety check. If `sprite_table` doesn't have exactly `MOOD_COUNT * 4` bytes, one of the `times` lines gets a negative count and the build fails. So adding a mood to `pet.inc` without adding its sprite is caught at assembly time, not as a crash during play.
+
+---
+
+### 6.4 Building the Frame (`build_frame`)
+
+`build_frame` saves every register with `pusha`/`popa`, so `main.asm`'s registers are untouched. Then it writes these pieces in order:
+
+1. **Clear sequence:** `ESC[2J` followed by `ESC[H` (clear screen, go to top-left).
+2. **Title block:** the `TAMA-NA-GOTCHI` banner.
+3. **Mood:** push the four `pet` values and call `get_mood`. The result is kept in `EBX` (safe, because `popa` restores it).
+4. **Sprite:** write the mood's color code, then its sprite, then the color reset, then a blank line.
+5. **Three stat rows:** Fullness, Energy, Happiness, each as `label` + colored bar + `]` + number.
+6. **Status line:** the message from `status_table[mood]`.
+7. **Controls line:** the key hints. The keys come from `KEY_*` in `pet.inc`.
+8. A final `0` byte ends the string.
+
+**Under the Hood:** `main.asm`'s `draw_frame` skips the first 4 bytes of `frame_buf` (the `ESC[2J`) so redraws don't clear the screen and flicker. So the clear sequence must stay the first thing written, and it must stay 4 bytes long.
+
+---
+
+### 6.4.1 Stat Bars
+
+Each bar is 10 cells wide and each cell is worth 10 points. The number of filled cells is `value / 10`, rounded down, so 79 shows 7 filled cells and 100 shows all 10. A filled cell is the block character `▆` (U+2586), written as 3 UTF-8 bytes (`E2 96 86`). An empty cell is one space.
+
+| Value | Bar Color | Same Rule As |
+|---|---|---|
+| Below `LOW_THRESHOLD` (30) | Red | Mood becomes Hungry / Tired / Sad |
+| Below `HIGH_THRESHOLD` (70) | Yellow | Mood is Idle |
+| 70 or more | Green | Mood can be Happy |
+
+`colored_bar` uses the same two constants as `get_mood`, so the bar colors and the pet's mood always agree.
+
+---
+
+### 6.5 Helper Routines (Developer Reference)
+
+These helpers are internal to `render.asm`. They are **not** cdecl, so they take input in registers and move `EDI` forward.
+
+| Helper | Input | What It Does |
+|---|---|---|
+| `append_str` | `ESI` = 0-terminated string | Copies the string to `EDI` (the `0` is not copied) |
+| `num_to_dec` | `EAX` = number (0–100) | Writes the number as decimal digits |
+| `build_bar` | `EAX` = value | Writes the 10 cells |
+| `colored_bar` | `EAX` = value | Writes the color code, then `build_bar`, then the color reset |
+
+**Under the Hood:** `num_to_dec` divides by 10 again and again, which produces digits from right to left. It pushes each digit on the stack and pops them back so they are written left to right. It saves and restores `EBX` because `build_frame` keeps the mood ID there.
+
+**Buffer size:** `frame_buf` is 4096 bytes. One frame (title, sprite, three bars, messages, controls) is well under that, and the sprite's multi-byte characters are the largest part. `main.asm` copies the frame into a bigger `out_buf` (8192 bytes) because it adds `ESC[K` before every newline.
+
+
+
