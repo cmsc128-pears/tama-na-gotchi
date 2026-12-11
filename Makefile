@@ -4,6 +4,7 @@
 #   make          build tama.exe
 #   make run      build and play
 #   make check    build and run all tests (tests/scripts/run_tests.sh)
+#   make test     same as make check
 #   make clean    remove all build output
 #
 # Run from Git Bash or MSYS2 with mingw-w64-i686-toolchain and nasm on PATH.
@@ -29,7 +30,9 @@ endif
 ifeq ($(ASMIO_SRC),)
 $(error asm_io.asm not found in src/ or the repo root - copy it from the lab starter)
 endif
-LDFLAGS   := -m32
+# -static : put the C runtime parts into tama.exe so it also starts from
+#           PowerShell / Windows Terminal, where MinGW's DLLs are not on PATH
+LDFLAGS   := -m32 -static
 
 # Debug build: make DEBUG=1
 ifdef DEBUG
@@ -54,7 +57,7 @@ DRIVER_OBJ  := $(BUILD_DIR)/driver.o
 # Every assembly file depends on the shared include files
 INCLUDES := $(wildcard include/*.inc)
 
-.PHONY: all run check clean dirs
+.PHONY: all run check test clean dirs
 
 all: $(TARGET)
 
@@ -76,13 +79,19 @@ dirs:
 	@mkdir -p $(BUILD_DIR)
 
 # --- Convenience targets -----------------------------------------------------
+# Git Bash's own window (mintty) is not a real Windows console, so key input
+# does not reach the game there. winpty (comes with Git for Windows) fixes that.
 run: $(TARGET)
-	./$(TARGET)
+	@if [ "$$TERM_PROGRAM" = "mintty" ] && command -v winpty >/dev/null 2>&1; \
+	then winpty ./$(TARGET); else ./$(TARGET); fi
 
 # The tests are C programs (tests/scripts/test_*.c) that call the assembly
 # routines; run_tests.sh builds and runs them itself, so check needs no build step.
 check:
 	@bash $(TEST_DIR)/scripts/run_tests.sh
+
+# make test is kept as another name for make check
+test: check
 
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)
