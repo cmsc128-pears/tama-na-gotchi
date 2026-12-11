@@ -22,19 +22,21 @@ extern io_init, io_shutdown, io_wait_key, io_time_ms
 extern save_load, save_write, save_default_name
 extern _fflush
 extern _GetConsoleOutputCP@0, _SetConsoleOutputCP@4
+extern render_message
+extern render_controls
 
 segment .data
-ansi_init   db 27, "[2J", 27, "[H", 27, "[?25l", 0    ; clear, home, hide cursor
-ansi_exit   db 27, "[0m", 27, "[?25h", 10, 0          ; reset, show cursor
-tail_seq    db 27, "[K", 27, "[J", 0                  ; erase rest of line + below
-confirm_reset_txt db 27, "[93m", "   Reset your pet? All progress is lost.  [Y] Yes  [N] No", 27, "[0m", 0
-confirm_quit_txt  db 27, "[93m", "   Quit the game? Your pet will be saved.  [Y] Yes  [N] No", 27, "[0m", 0
-reset_txt   db "   Your pet has been reset to a fresh start.", 0
+ansi_init           db 27, "[2J", 27, "[H", 27, "[?25l", 0    ; clear, home, hide cursor
+ansi_exit           db 27, "[0m", 27, "[?25h", 10, 0          ; reset, show cursor
+tail_seq            db 27, "[K", 27, "[J", 0                  ; erase rest of line + below
+confirm_reset_txt db "Reset your pet? All progress is lost.", 0
+confirm_quit_txt  db "Quit the game? Your pet will be saved.", 0
+confirm_keys_txt  db "            [Y] Yes   [N] No", 0
+reset_txt           db "Your pet has been reset to a fresh start.", 0
 
 segment .bss
 out_buf     resb 8192               ; frame_buf copy with erase-to-end-of-line added
 last_tick   resd 1
-msg_ptr     resd 1
 msg_time    resd 1
 old_cp      resd 1
 confirming  resd 1                  ; CONFIRM_NONE / CONFIRM_RESET / CONFIRM_QUIT
@@ -56,19 +58,32 @@ copy_str:
     ret                 ; finish loop
 
 ; ---------------------------------------------------------------------------
-; draw_frame: draws one picture of the game
+; draw_frame: build the frame with render.asm, then print it in place.
 ; ---------------------------------------------------------------------------
 draw_frame:
-    pusha                           ; push the registers
-    call build_frame                ; call yona's code
-
-    mov esi, frame_buf + 4          ; skip the ESC[2J clear, reads the screen at the start
-    mov edi, out_buf                ; sets the write position at the start
+    pusha                             ; push the registers
+    push dword [render_message]       ; save the current event message (or 0) on the pile
+    mov  eax, [confirming]            ; read which question is open: 0, 1 or 2
+    cmp  eax, CONFIRM_NONE            ; is it 0 (no question)?
+    je   .build                       ; yes -> skip the swap, draw the normal screen
+    mov  ecx, confirm_reset_txt       ; a question is open: assume it's the reset question
+    cmp  eax, CONFIRM_RESET           ; is it really the reset one?
+    je   .use_prompt                  ; yes -> keep that text
+    mov  ecx, confirm_quit_txt        ; no -> it's the quit question, use that text
+.use_prompt:
+    mov  [render_message], ecx        ; put the question where the message normally goes
+    mov  dword [render_controls], confirm_keys_txt  ; put "[Y] Yes [N] No" where the controls go
+.build:
+    call build_frame                  ; draw the screen using those slots
+    pop  dword [render_message]       ; take the saved event message back off the pile
+    mov  dword [render_controls], 0   ; 0 = go back to the normal controls line next time
+    mov  esi, frame_buf + 4           ; skip the ESC[2J clear, reads the screen at the start
+    mov  edi, out_buf                 ; sets the write position at the start
 .copy:
     mov al, [esi]                   ; reads the next letter of the screen text
     inc esi                         ; move to the next position
     test al, al                     ; if the letter is 0 
-    jz .msg                         ; screen text is finish, jump to msg
+    jz .tail                        ; screen text is finish, jump to tail
     cmp al, 10                      ; this checks whether the current letter is a new line (10)
     jne .put                        ; if not jump to .put
     mov byte [edi], 27              ; this writes the escape character
@@ -80,23 +95,7 @@ draw_frame:
     mov [edi], al                   ; writes the letter into edi
     inc edi                         ; move the write position forward
     jmp .copy                       ; goes back for the next letter
-
-.msg:
-    mov eax, [confirming]           ; read the question state 0 1 or 2, none reset o r quit
-    cmp eax, CONFIRM_NONE           ; if its 0 
-    je .event_msg                   ; jump to the event msg
-    mov esi, confirm_reset_txt      ; point to the reset question
-    cmp eax, CONFIRM_RESET          ; check if its the reset button [1]
-    je .show_prompt                 ; if yes show the prompt
-    mov esi, confirm_quit_txt       ; if no display the quit confirmation text
-.show_prompt:
-    call copy_str                   ; copy the question text to the end of the working copy
-    jmp .tail                       ; jump to tail, skips the event message
-.event_msg:
-    mov esi, [msg_ptr]              ; reads where the current message is
-    test esi, esi                   ; if its 0 there is no message 
-    jz .tail                        ; jump to tail
-    call copy_str                   ; copy the message onto the end
+    
 .tail:
     mov esi, tail_seq               ; erase rest of line and everything to clear any leftover text
     call copy_str                   ; 
@@ -110,11 +109,10 @@ draw_frame:
     popa                            ; pop registers
     ret                             ; go back to the caller
 
-
 ;  this is where the game really starts
 ; ---------------------------------------------------------------------------
 asm_main:
-    enter 0, 0                              
+    enter 0, 0
     pusha
 
     call _GetConsoleOutputCP@0      ; asks windows which character set the console uses
@@ -132,7 +130,7 @@ asm_main:
     call print_string               ; main: print string
     call io_time_ms                 ; sam: reads the clock
     mov [last_tick], eax            ; stores it as the pet last aged just now
-    mov dword [msg_ptr], 0          ; start with no message
+    mov dword [render_message], 0   ; start with no message
     mov dword [confirming], CONFIRM_NONE    ; start with no question
 
 .loop:
@@ -185,7 +183,7 @@ asm_main:
     call io_time_ms                 ; sam: restarts aging tier
     mov [last_tick], eax            ; restart the decay timer
     mov [msg_time], eax             ; shows that the pet has been reset
-    mov dword [msg_ptr], reset_txt  ; show a confirmation message
+    mov dword [render_message], reset_txt  ; show a confirmation message
     push save_default_name          ; overwrite the save right away
     call save_write                 ; eyd: saves the new pet
     add esp, 4
@@ -219,17 +217,17 @@ asm_main:
     push eax                        
     call event_message              ; turns the event number to its message text
     add esp, 4  
-    mov [msg_ptr], eax              ; store message
+    mov [render_message], eax       ; store message
     mov [msg_time], ebx             ; when it appeared
 
 .expire:
-    cmp dword [msg_ptr], 0          ; if thers no message
+    cmp dword [render_message], 0   ; if thers no message
     je .loop                        ; jump to loop
     mov eax, ebx                    ; gets how long the message has been    
     sub eax, [msg_time]             ; subtracts
     cmp eax, MSG_SHOW_MS            ; under 8 seconds 
     jb .loop                        ; continue the loop
-    mov dword [msg_ptr], 0          ; message has been up long enough
+    mov dword [render_message], 0   ; message has been up long enough
     jmp .loop                       ; jump to loop
 
 .quit:
