@@ -1,6 +1,45 @@
 ; =============================================================================
-; main.asm - real-time game loop (Week 2)
+; main.asm - real-time game loop
 ; Uses render.asm (build_frame / frame_buf), state.asm, events.asm, io.asm.
+; HOW THE PROGRAM FLOWS
+;
+;   START UP
+;     1. Console set to UTF-8 (old setting saved so it can be restored)
+;     2. state_init   - pet starts at 80 / 80 / 80
+;     3. save_load    - a saved pet replaces it and ages for the time away
+;     4. rng_seed     - start the random numbers for events
+;     5. io_init      - console in game mode (keys work without Enter)
+;     6. Clear the screen and hide the cursor
+;     7. io_time_ms   - note the start time for the aging timer
+;
+;   MAIN GAME LOOP (.loop, repeats about 2x a second until the player quits)
+;     1. draw_frame           - build the screen and print it
+;                               (a Yes/No question replaces the message and
+;                               controls while one is open)
+;     2. state_clear_activity - eating/playing/sleeping face lasts one redraw
+;     3. io_wait_key          - wait up to REDRAW_MS (500 ms) for a key
+;           -1 (no more input) -> .quit
+;           -2 (no key)        -> .timers
+;     4. A key arrived:
+;           question open?  yes -> .confirm_key
+;                                    n = close the question
+;                                    y = quit (.quit) or reset the pet
+;                           no  -> key dispatch
+;                                    f / p / s = state_feed / play / sleep
+;                                    r / q     = open the Reset? / Quit? question
+;                                    other     = ignored
+;     5. .timers - runs after every key and every timeout
+;           10 seconds (TICK_MS) passed?
+;             yes -> state_tick   (stats drop)
+;                    events_tick  (maybe sickness or a tantrum)
+;                    event_message (turn the event into text to show)
+;     6. .expire - an event message disappears after MSG_SHOW_MS (8 s)
+;     7. Go back to 1
+;
+;   QUIT (.quit, the only exit)
+;     save_write -> colours off + cursor back -> io_shutdown ->
+;     restore the character set -> return to driver.c
+;
 ; =============================================================================
 %include "asm_io.inc"
 %include "pet.inc"
