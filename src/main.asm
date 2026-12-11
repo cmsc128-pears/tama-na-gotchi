@@ -22,19 +22,21 @@ extern io_init, io_shutdown, io_wait_key, io_time_ms
 extern save_load, save_write, save_default_name
 extern _fflush
 extern _GetConsoleOutputCP@0, _SetConsoleOutputCP@4
+extern render_message
+extern render_controls
 
 segment .data
-ansi_init   db 27, "[2J", 27, "[H", 27, "[?25l", 0    ; clear, home, hide cursor
-ansi_exit   db 27, "[0m", 27, "[?25h", 10, 0          ; reset, show cursor
-tail_seq    db 27, "[K", 27, "[J", 0                  ; erase rest of line + below
-confirm_reset_txt db 27, "[93m", "   Reset your pet? All progress is lost.  [Y] Yes  [N] No", 27, "[0m", 0
-confirm_quit_txt  db 27, "[93m", "   Quit the game? Your pet will be saved.  [Y] Yes  [N] No", 27, "[0m", 0
-reset_txt   db "   Your pet has been reset to a fresh start.", 0
+ansi_init           db 27, "[2J", 27, "[H", 27, "[?25l", 0    ; clear, home, hide cursor
+ansi_exit           db 27, "[0m", 27, "[?25h", 10, 0          ; reset, show cursor
+tail_seq            db 27, "[K", 27, "[J", 0                  ; erase rest of line + below
+confirm_reset_txt db "Reset your pet? All progress is lost.", 0
+confirm_quit_txt  db "Quit the game? Your pet will be saved.", 0
+confirm_keys_txt  db "    [Y] Yes   [N] No", 0
+reset_txt           db "Your pet has been reset to a fresh start.", 0
 
 segment .bss
 out_buf     resb 8192               ; frame_buf copy with erase-to-end-of-line added
 last_tick   resd 1
-msg_ptr     resd 1
 msg_time    resd 1
 old_cp      resd 1
 confirming  resd 1                  ; CONFIRM_NONE / CONFIRM_RESET / CONFIRM_QUIT
@@ -61,15 +63,28 @@ copy_str:
 ; ---------------------------------------------------------------------------
 draw_frame:
     pusha
+    push dword [render_message]       ; remember the real event message
+    mov  eax, [confirming]
+    cmp  eax, CONFIRM_NONE
+    je   .build                       ; no prompt open: keep the event message
+    mov  ecx, confirm_reset_txt
+    cmp  eax, CONFIRM_RESET
+    je   .use_prompt                  ; fixed
+    mov  ecx, confirm_quit_txt
+.use_prompt:
+    mov  [render_message], ecx                      ; the prompt replaces the message for this frame
+    mov  dword [render_controls], confirm_keys_txt  ; Y/N keys replace controls
+.build:
     call build_frame
-
-    mov esi, frame_buf + 4          ; skip the ESC[2J clear
-    mov edi, out_buf
+    pop  dword [render_message]       ; restore the real event message
+    mov  dword [render_controls], 0   ; back to normal controls for next time
+    mov  esi, frame_buf + 4           ; skip the ESC[2J clear
+    mov  edi, out_buf
 .copy:
     mov al, [esi]
     inc esi
     test al, al
-    jz .msg
+    jz .tail
     cmp al, 10
     jne .put
     mov byte [edi], 27              ; ESC[K before each newline
@@ -81,23 +96,7 @@ draw_frame:
     mov [edi], al
     inc edi
     jmp .copy
-
-.msg:
-    mov eax, [confirming]           ; a prompt takes priority over event messages
-    cmp eax, CONFIRM_NONE
-    je .event_msg
-    mov esi, confirm_reset_txt
-    cmp eax, CONFIRM_RESET
-    je .show_prompt
-    mov esi, confirm_quit_txt
-.show_prompt:
-    call copy_str
-    jmp .tail
-.event_msg:
-    mov esi, [msg_ptr]              ; event message under the controls line
-    test esi, esi
-    jz .tail
-    call copy_str
+    
 .tail:
     mov esi, tail_seq
     call copy_str
@@ -131,7 +130,7 @@ asm_main:
     call print_string
     call io_time_ms
     mov [last_tick], eax
-    mov dword [msg_ptr], 0
+    mov dword [render_message], 0
     mov dword [confirming], CONFIRM_NONE
 
 .loop:
@@ -184,7 +183,7 @@ asm_main:
     call io_time_ms
     mov [last_tick], eax            ; restart the decay timer
     mov [msg_time], eax
-    mov dword [msg_ptr], reset_txt  ; show a confirmation message
+    mov dword [render_message], reset_txt  ; show a confirmation message
     push save_default_name          ; overwrite the save right away
     call save_write
     add esp, 4
@@ -217,17 +216,17 @@ asm_main:
     push eax
     call event_message
     add esp, 4
-    mov [msg_ptr], eax
+    mov [render_message], eax
     mov [msg_time], ebx
 
 .expire:
-    cmp dword [msg_ptr], 0
+    cmp dword [render_message], 0
     je .loop
     mov eax, ebx
     sub eax, [msg_time]
     cmp eax, MSG_SHOW_MS
     jb .loop
-    mov dword [msg_ptr], 0          ; message has been up long enough
+    mov dword [render_message], 0          ; message has been up long enough
     jmp .loop
 
 .quit:

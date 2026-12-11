@@ -11,15 +11,19 @@
 
 extern pet                  ; pet state block (defined in state.asm)
 extern sprite_table         ; mood ID -> sprite address (in sprites.asm)
-extern fmt_uint
+extern fmt_uint             ; writes digits plus a 0 byte at buf
 
 global frame_buf            ; main.asm prints this
 global build_frame          ; main.asm calls this
 global get_mood             ; exported so a test program can call it
+global render_message       ; a line main.asm can write to for the event message
+global render_controls
 
 segment .bss
-frame_buf    resb 4096      ;   whole screen
-digits_buf  resb 12         ; scratch space for number -> text (optional)
+frame_buf       resb 4096   ;   whole screen
+digits_buf      resb 12     ; scratch space for number -> text (optional)
+render_message  resd 1      ; address of message text
+render_controls resd 1      ; address of replacement control text
 
 segment .data
 ; ANSI codes: 27 = ESC.
@@ -27,6 +31,7 @@ segment .data
 ; try home_seq alone later for flicker-free redraws
 clear_seq   db 27, "[2J", 27, "[H", 0
 home_seq    db 27, "[H", 0
+msg_indent          db "   ", 0
 
 ; ANSI colors (foreground only, so the ESC[K that main.asm adds is harmless).
 col_reset   db 27, "[0m", 0
@@ -45,9 +50,9 @@ lbl_en      db "     Energy [", 0
 lbl_happy   db "  Happiness [", 0
 bar_end     db "]   ", 0
 newline     db 10, 0
-ctrl_txt    db "  ────────────────────────────────────", 10,
-            db "    [", KEY_FEED, "] Feed   [", KEY_PLAY, "] Play   [", KEY_SLEEP, "] Sleep", 10
-            db "         [", KEY_QUIT, "] Quit    [", KEY_RESET, "] Reset", 10, 0
+divider_txt db "  ────────────────────────────────────", 10, 0
+ctrl_txt    db "    [", KEY_FEED, "] Feed   [", KEY_PLAY, "] Play   [", KEY_SLEEP, "] Sleep", 10
+            db "         [", KEY_QUIT, "] Quit    [", KEY_RESET, "] Reset", 0
 
 
 ; one status message per mood, same index as the mood ID (like sprite_table)
@@ -329,10 +334,37 @@ build_frame:
     mov esi, [status_table + ebx*4]
     call append_str
 
-    ; 7) controls line (ctrl_txt)
-    mov esi, ctrl_txt
+    ; 7) event message
+    mov esi,[render_message]            ; esi = message text, 0 if none
+    test esi, esi                       ; check if there is a message
+    jz .no_event                        ; no message, skip append
+    push esi                            ; keep text address (since append_str changes esi)
+    mov  esi, col_yellow
     call append_str
+    mov esi, msg_indent
+    call append_str                     ; copy buffer space
+    pop esi                             ; get text address back
+    call append_str                     ; copy message text
+
+.no_event:
+    mov  esi, col_reset          ; always end the event line in the normal color
+    call append_str
+    mov  esi, newline
+    call append_str
+
+    ; 8) controls line (ctrl_txt)
+    mov esi, divider_txt                ; divider
+    call append_str
+
+    mov esi, [render_controls]          ; esi = replacement text, 0 if none
+    test esi, esi                       ; check if there is a need for replacement
+    jnz .have_controls                  ; yes, change it
+    mov esi, ctrl_txt                   ; no need, preserve normal controls
+
+.have_controls:
+    call append_str                     ; copy replacement controls
     mov byte [edi], 0
+
 
     popa                           ; restore every register
     ret
