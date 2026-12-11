@@ -50,6 +50,5 @@ Always start the game from the repo folder, so the save file is written to `save
 
 - Your pet has three stats, **fullness**, **energy** and **happiness**, from 0 to 100. They slowly go down over time.
 - The picture and status line change with the pet's mood (happy, hungry, tired, sad, eating, playing, sleeping...).
-- Doing the same action many times in a row helps less each time, so mix it up.
 - Sometimes the pet gets **sick** (energy drops) or throws a **tantrum** (happiness drops). Play or feed it to help it recover.
 - The pet is saved when you quit. While the game is closed it ages a little, but only up to a limit, so a long break won't empty its stats.
