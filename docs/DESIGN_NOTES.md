@@ -340,14 +340,22 @@ A tick is about every 10 seconds. `io_time_ms` is only for short gaps; the save 
 
 ### 6.1. The Big Idea
 
-Think of `build_frame` as a scribe with pencil writing one long strip of paper. The pencil is the **write cursor** (`EDI`). Every helper writes its piece at the pencil and leaves the pencil at the end of what it wrote, so the next piece continues right after it. When the strip is complete, `main.asm` prints it in one go.
+`build_frame` writes the whole screen into `frame_buf` as one continuous string. `EDI` is the write cursor: each helper writes its output at `EDI` and leaves `EDI` just past the last byte it wrote, so the next piece continues from there. When the frame is complete, `main.asm` prints `frame_buf` in one go.
+
+`render_asm` also exports two shared variables, `render_message` and `render_controls`. Each holds the address of a text string (`0` if unused). If a variable is nonzero,`build_frame` falls back to the default, which is a blank event line for `render_message`, and the normal `ctrl_txt` controls for `render_controls`. This lets `main.asm` insert event messages and Yes/No prompts without `render.asm` needing to know why they are there.
 
 | Routine | Signature | What It Does | Return Value (`EAX`) |
 |---|---|---|---|
 | **`get_mood`** | `int get_mood(int fullness, int energy, int happiness, int activity)` | Picks the mood ID for the pet | Mood ID (0–7) |
 | **`build_frame`** | `void build_frame(void)` | Builds the full screen text in `frame_buf` | *(none)* |
 
-`render.asm` has no pet rules and no Windows code. It only reads `pet` and never changes it. `main.asm` calls `build_frame`, prints `frame_buf`, then calls `state_clear_activity`.
+| Shared Data | Type | Meaning |
+|---|---|---|
+| **`frame_buf`** | 4096-byte buffer | The finished screen text that `main.asm` prints |
+| **`render_message`** | 4-byte address | Text for the event line (`0` means no message) |
+| **`render_controls`** | 4-byte address | Text that replaces the normal controls (`0` means use default) |
+
+`render.asm` has no pet rules and no Windows code. It only reads `pet` and never changes it. The number-to-text work is done by `fmt_uint`, which lives in another file (`fmt.asm`). `main.asm` sets the two slots, `render_message` and `render_controls` if needed, `build_frame`, prints `frame_buf`, then calls `state_clear_activity`.
 
 ---
 
@@ -398,13 +406,17 @@ All eight sprites share the same flower-topped body, and only the face changes. 
 1. **Clear sequence:** `ESC[2J` followed by `ESC[H` (clear screen, go to top-left).
 2. **Title block:** the `TAMA-NA-GOTCHI` banner.
 3. **Mood:** push the four `pet` values and call `get_mood`. The result is kept in `EBX` (safe, because `popa` restores it).
-4. **Sprite:** write the mood's color code, then its sprite, then the color reset, then a blank line.
-5. **Three stat rows:** Fullness, Energy, Happiness, each as `label` + colored bar + `]` + number.
-6. **Status line:** the message from `status_table[mood]`.
-7. **Controls line:** the key hints. The keys come from `KEY_*` in `pet.inc`.
-8. A final `0` byte ends the string.
+4. **Sprite:** write pink, then its sprite, then the color reset, then a blank line.
+5. **Three stat rows:** Fullness, Energy, Happiness, each as `label` + colored bar + `]` + number (number is written by `fmt_uint`m see 6.5).
+6. **Status line:** a blank line, then the message from `status_table[mood]`.
+7. **Event line:** if `render_message` is not `0`, write yellow, a 3-space indent, then the message text. Either way, the line ends with the color reset and a newline. With no message, this leaves an empty line, so the controls below don't jump up and down when a message appears or disappears.
+8. **Divider:** a line of `─` characters.
+9. **Controls line:** the text in `render_controls` if it is not 0, otherwise the default `ctrl_txt` (keys come from `KEY_*` in `pet.inc`).
+10. A final `0` byte ends the string.
 
-**Under the Hood:** `main.asm`'s `draw_frame` skips the first 4 bytes of `frame_buf` (the `ESC[2J`) so redraws don't clear the screen and flicker. So the clear sequence must stay the first thing written, and it must stay 4 bytes long.
+**Under the Hood:** `main.asm`'s `draw_frame` skips the first 4 bytes of `frame_buf` (the `ESC[2J`) so redraws don't clear the screen and flicker. Therefore, the clear sequence must stay the first thing written, and it must stay 4 bytes long.
+
+`EBX` holds the mood ID from step 3 until step 6. Nothing in between may change it, which is why `append_str`, `build_bar`, `colored_bar`, and `fmt_uint` must leave `EBX` alone.
 
 ---
 
@@ -424,18 +436,29 @@ Each bar is 10 cells wide and each cell is worth 10 points. The number of filled
 
 ### 6.5 Helper Routines (Developer Reference)
 
-These helpers are internal to `render.asm`. They are **not** cdecl, so they take input in registers and move `EDI` forward.
+Th first three helpers are internal to `render.asm`. They are **not** cdecl, so they take input in registers and move `EDI` forward. `fmt_uint` is the exception: it is a normal cdecl routine from another file.
 
 | Helper | Input | What It Does |
 |---|---|---|
 | `append_str` | `ESI` = 0-terminated string | Copies the string to `EDI` (the `0` is not copied) |
-| `num_to_dec` | `EAX` = number (0–100) | Writes the number as decimal digits |
 | `build_bar` | `EAX` = value | Writes the 10 cells |
 | `colored_bar` | `EAX` = value | Writes the color code, then `build_bar`, then the color reset |
+| `fmt_uint` (external, not cdecl) | [esp + 4] = value, [esp + 8] = buffer address | Writes the digits (and a `0` byte) at the buffer. Returns the digit count in `EAX`|
 
-**Under the Hood:** `num_to_dec` divides by 10 again and again, which produces digits from right to left. It pushes each digit on the stack and pops them back so they are written left to right. It saves and restores `EBX` because `build_frame` keeps the mood ID there.
+**Under the Hood:** `fmt_uint` doesn't move `EDI` for you. `build_frame` pushes the cursor and the value, calls it, removes the arguments with `add esp, 8`, then does `add edi, eax` to hop the pencil past the digits. The `0` byte `fmt_uint` writes gets overwritten by the next piece, so it does no harm. This is like a helper who writes the number on your paper and says "I wrote 3 characters". You still have to move your own pencil.
 
-**Buffer size:** `frame_buf` is 4096 bytes. One frame (title, sprite, three bars, messages, controls) is well under that, and the sprite's multi-byte characters are the largest part. `main.asm` copies the frame into a bigger `out_buf` (8192 bytes) because it adds `ESC[K` before every newline.
+**Buffer size:** `frame_buf` is 4096 bytes. One frame (title, sprite, three bars, messages, divider, controls) is well under that, and the multi-byte characters (sprite, bars, title box, divider) are the largest part. `main.asm` copies the frame into a bigger `out_buf` (8192 bytes) because it adds `ESC[K` before every newline.
+
+### 6.6 Messages and Prompts (`render_messsage`, `render_controls`)
+
+Both slots live in `.bss`, so they start at `0` (empty). They hold *addresses* of the text, not the the text itself.
+
+| Situation | Who sets the slots | What shows up |
+|---|---|---|
+| Normal play | Neither is set (or `render_message` holds an event) | Event text in yellow (if any), default controls |
+| Reset or Quit prompt open | `draw_frame` sets both just before `build_frame` | Prompt text on the event line, `[Y] Yes   [N] No` as the controls |
+|Pet was just reset | `main.asm` puts `reset_txt`in `render_message` | Confirmation text for 8 seconds (`MSG_SHOW_MS`)|
+
 
 
 
