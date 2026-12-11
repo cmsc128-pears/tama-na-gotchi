@@ -165,7 +165,7 @@ record_action:
 ; -----------------------------------------------------------------------------
 state_init:
     push ebp                        ; save caller's base pointer
-    mov ebp, esp                    ; set up this function's stack frame
+    mov ebp, esp                    ; new stack frame
 
     mov dword [pet + PET_FULLNESS], STAT_START   ; set fullness = 80
     mov dword [pet + PET_ENERGY], STAT_START     ; set energy = 80
@@ -198,43 +198,43 @@ state_feed:
     cmp eax, 2                      ; is this the 2nd feed in a row?
     je .tier2                       ; if yes, jump to tier 2
 
-    ; 3rd+ feed in a row (overfeeding): fullness +5, energy -5, happiness -5
+    ; 3rd+ feed in a row (overfeeding): fullness +2, energy -3, happiness -3
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, FEED_3_FULL            ; change by +5
+    mov edx, FEED_3_FULL            ; change by +2
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, FEED_3_EN              ; change by -5
+    mov edx, FEED_3_EN              ; change by -3
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
-    mov edx, FEED_3_HAPPY           ; change by -5
+    mov edx, FEED_3_HAPPY           ; change by -3
     call add_stat                   ; apply and clamp
     jmp .done                       ; finished, jump to exit
 
 .tier1:
-    ; 1st feed: fullness +20, energy -2, happiness +5
+    ; 1st feed: fullness +10, energy -1, happiness +3
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, FEED_1_FULL            ; change by +20
+    mov edx, FEED_1_FULL            ; change by +10
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, FEED_1_EN              ; change by -2
+    mov edx, FEED_1_EN              ; change by -1
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
-    mov edx, FEED_1_HAPPY           ; change by +5
+    mov edx, FEED_1_HAPPY           ; change by +3
     call add_stat                   ; apply and clamp
     jmp .done                       ; finished, jump to exit
 
 .tier2:
-    ; 2nd feed in a row: fullness +10, energy -2, happiness +0
+    ; 2nd feed in a row: fullness +5, energy -1, happiness +0
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, FEED_2_FULL            ; change by +10
+    mov edx, FEED_2_FULL            ; change by +5
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, FEED_2_EN              ; change by -2
+    mov edx, FEED_2_EN              ; change by -1
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
@@ -264,47 +264,47 @@ state_play:
     cmp eax, 2                      ; is this the 2nd play in a row?
     je .tier2                       ; if yes, jump to tier 2
 
-    ; 3rd+ play in a row (exhaustion): fullness -10, energy -20, happiness +5
+    ; 3rd+ play in a row (exhaustion): fullness -6, energy -12, happiness +2
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, PLAY_3_FULL            ; change by -10
+    mov edx, PLAY_3_FULL            ; change by -6
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, PLAY_3_EN              ; change by -20
+    mov edx, PLAY_3_EN              ; change by -12
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
-    mov edx, PLAY_3_HAPPY           ; change by +5
+    mov edx, PLAY_3_HAPPY           ; change by +2
     call add_stat                   ; apply and clamp
     jmp .done                       ; finished, jump to exit
 
 .tier1:
-    ; 1st play: fullness -5, energy -10, happiness +20
+    ; 1st play: fullness -3, energy -6, happiness +10
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, PLAY_1_FULL            ; change by -5
+    mov edx, PLAY_1_FULL            ; change by -3
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, PLAY_1_EN              ; change by -10
+    mov edx, PLAY_1_EN              ; change by -6
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
-    mov edx, PLAY_1_HAPPY           ; change by +20
+    mov edx, PLAY_1_HAPPY           ; change by +10
     call add_stat                   ; apply and clamp
     jmp .done                       ; finished, jump to exit
 
 .tier2:
-    ; 2nd play in a row: fullness -5, energy -15, happiness +10
+    ; 2nd play in a row: fullness -3, energy -9, happiness +5
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, PLAY_2_FULL            ; change by -5
+    mov edx, PLAY_2_FULL            ; change by -3
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, PLAY_2_EN              ; change by -15
+    mov edx, PLAY_2_EN              ; change by -9
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
-    mov edx, PLAY_2_HAPPY           ; change by +10
+    mov edx, PLAY_2_HAPPY           ; change by +5
     call add_stat                   ; apply and clamp
 
 .done:
@@ -319,39 +319,39 @@ state_play:
 state_sleep:
     push ebp                                     ; save caller's base pointer
     mov ebp, esp                                 ; set up stack frame
-    mov dword [pet + PET_ACTIVITY], ACTION_SLEEP ; update current activity to sleeping
+
     mov eax, ACTION_SLEEP                        ; pass SLEEP action ID
     call record_action                           ; update streak and get repeat_count in EAX
-    
-    push eax                        ; save repeat_count on stack to return later
+    mov dword [pet + PET_ACTIVITY], ACTION_SLEEP ; update current activity to sleeping
+    push eax                                     ; save repeat_count on stack to return later
 
     cmp eax, 1                      ; is this the 1st sleep in a row?
     je .tier1                       ; if yes, jump to tier 1
     cmp eax, 2                      ; is this the 2nd sleep in a row?
     je .tier2                       ; if yes, jump to tier 2
 
-    ; 3rd+ sleep in a row (oversleeping): fullness -10, energy +5, happiness -10
+    ; 3rd+ sleep in a row (oversleeping): fullness -6, energy +2, happiness -6
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, SLEEP_3_FULL           ; change by -10
+    mov edx, SLEEP_3_FULL           ; change by -6
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, SLEEP_3_EN             ; change by +5
+    mov edx, SLEEP_3_EN             ; change by +2
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
-    mov edx, SLEEP_3_HAPPY          ; change by -10
+    mov edx, SLEEP_3_HAPPY          ; change by -6
     call add_stat                   ; apply and clamp
     jmp .done                       ; finished, jump to exit
 
 .tier1:
-    ; 1st sleep: fullness -5, energy +25, happiness +0
+    ; 1st sleep: fullness -3, energy +12, happiness +0
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, SLEEP_1_FULL           ; change by -5
+    mov edx, SLEEP_1_FULL           ; change by -3
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, SLEEP_1_EN             ; change by +25
+    mov edx, SLEEP_1_EN             ; change by +12
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
@@ -360,17 +360,17 @@ state_sleep:
     jmp .done                       ; finished, jump to exit
 
 .tier2:
-    ; 2nd sleep in a row: fullness -5, energy +12, happiness -5
+    ; 2nd sleep in a row: fullness -3, energy +6, happiness -3
     mov ecx, PET_FULLNESS           ; pick fullness
-    mov edx, SLEEP_2_FULL           ; change by -5
+    mov edx, SLEEP_2_FULL           ; change by -3
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_ENERGY             ; pick energy
-    mov edx, SLEEP_2_EN             ; change by +12
+    mov edx, SLEEP_2_EN             ; change by +6
     call add_stat                   ; apply and clamp
 
     mov ecx, PET_HAPPINESS          ; pick happiness
-    mov edx, SLEEP_2_HAPPY          ; change by -5
+    mov edx, SLEEP_2_HAPPY          ; change by -3
     call add_stat                   ; apply and clamp
 
 .done:
