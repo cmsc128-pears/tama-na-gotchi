@@ -10,13 +10,14 @@
 
 Your pet's well-being is measured by three vital stats, each ranging from **0** (critical) to **100** (maxed out). Every new pet starts healthy at **80** across all three stats.
 
-| Stat | Starting Value | Allowed Range | Offset in `pet` | Constant (`pet.inc`) |
+| Stat / Field | Starting Value | Allowed Range | Offset in `pet` | Constant (`pet.inc`) |
 |---|:---:|:---:|:---:|---|
 | **Fullness** | 80 | 0–100 | +0 (4 bytes) | `PET_FULLNESS` |
 | **Energy** | 80 | 0–100 | +4 (4 bytes) | `PET_ENERGY` |
 | **Happiness** | 80 | 0–100 | +8 (4 bytes) | `PET_HAPPINESS` |
+| **Activity** | 0 (`ACTION_NONE`) | 0–3 | +12 (4 bytes) | `PET_ACTIVITY` |
 
-**Under the Hood:** All three stats live in one 12-byte `pet` block inside `segment .bss` (`PET_SIZE` = 12). Repeat-tracking variables (`last_action` and `repeat_count`) are stored privately outside `pet` so other modules that read or save `pet` never break.
+**Under the Hood:** All four fields live in one 16-byte `pet` block inside `segment .bss` (`PET_SIZE` = 16). Private tracking variables (`last_action`, `repeat_count`, and `tick_count`) are stored outside `pet` so other modules that read or save the pet's stats never break. Calling `state_init` (on startup or when confirming Reset) restores stats to 80 and resets activity, streaks, and `tick_count`. After each frame redraw, `main.asm` calls `state_clear_activity` to return `PET_ACTIVITY` to `ACTION_NONE`.
 
 ---
 
@@ -44,25 +45,25 @@ Your pet gets bored or overwhelmed if you press the same button over and over:
 
 | Streak | Fullness | Energy | Happiness | What Happens |
 |:---:|:---:|:---:|:---:|---|
-| **1st** | +20 | -2 | +5 | A tasty, filling meal |
-| **2nd** | +10 | -2 | 0 | Getting full—less exciting |
-| **3rd+** | +5 | -5 | -5 | Overfed! Feels sluggish and uncomfortable |
+| **1st** | +10 | -1 | +3 | A tasty, filling meal |
+| **2nd** | +5 | -1 | 0 | Getting full—less exciting |
+| **3rd+** | +2 | -3 | -3 | Overfed! Feels sluggish and uncomfortable |
 
 #### Play - Press P (`state_play`)
 
 | Streak | Fullness | Energy | Happiness | What Happens |
 |:---:|:---:|:---:|:---:|---|
-| **1st** | -5 | -10 | +20 | Fun playtime! |
-| **2nd** | -5 | -15 | +10 | Getting tired—less fun |
-| **3rd+** | -10 | -20 | +5 | Exhausted and hungry from overplaying |
+| **1st** | -3 | -6 | +10 | Fun playtime! |
+| **2nd** | -3 | -9 | +5 | Getting tired—less fun |
+| **3rd+** | -6 | -12 | +2 | Exhausted and hungry from overplaying |
 
 #### Sleep - Press S (`state_sleep`)
 
 | Streak | Fullness | Energy | Happiness | What Happens |
 |:---:|:---:|:---:|:---:|---|
-| **1st** | -5 | +25 | 0 | A restful, refreshing nap |
-| **2nd** | -5 | +12 | -5 | Oversleeping—less restful and a bit boring |
-| **3rd+** | -10 | +5 | -10 | Sleeping all day causes boredom and hunger |
+| **1st** | -3 | +12 | 0 | A restful, refreshing nap |
+| **2nd** | -3 | +6 | -3 | Oversleeping—less restful and a bit boring |
+| **3rd+** | -6 | +2 | -6 | Sleeping all day causes boredom and hunger |
 
 **Under the Hood:** `record_action` compares the internal action ID (1, 2, or 3) against `last_action` to update `repeat_count`, and each action returns the updated streak count in `EAX`.
 
@@ -70,15 +71,15 @@ Your pet gets bored or overwhelmed if you press the same button over and over:
 
 ### 1.3 The Passage of Time (`state_tick`)
 
-Time never stops for a virtual pet. On every game tick, your pet naturally gets hungrier, tireder, and lonelier:
+Time never stops for a virtual pet. `main.asm` calls `state_tick` every 10 seconds, and an internal `tick_count` divider paces the drops so the game feels relaxed while still updating noticeably during a demo:
 
-| Stat | Drop per Tick |
-|---|:---:|
-| **Fullness** | -2 |
-| **Energy** | -1 |
-| **Happiness** | -1 |
+| Stat | Drop | Frequency | Effective Rate |
+|---|:---:|---|---|
+| **Fullness** | -1 | Every 2 ticks | -1 every 20s (-3/min) |
+| **Energy** | -1 | Every 3 ticks | -1 every 30s (-2/min) |
+| **Happiness** | -1 | Every 3 ticks | -1 every 30s (-2/min) |
 
-**Caretaker's Tip:** Fullness drops twice as fast as Energy and Happiness, so keep an eye on mealtime! All stats stop cleanly at 0 and never go negative.
+**Caretaker's Tip:** Fullness drops faster than Energy and Happiness, so keep an eye on mealtime! All stats stop cleanly at 0 and never go negative. When loading a save after a long break (capped at 30 offline ticks by `save.asm`), stats drop at most -15 Fullness, -10 Energy, and -10 Happiness.
 
 ---
 
