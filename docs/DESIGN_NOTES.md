@@ -276,3 +276,57 @@ After loading, `save_load` works out how many seconds the game was closed and ca
 | 30 minutes or more | 30 (the cap) | 20 / 50 / 50 |
 
 **The cap:** however long the game was closed, at most 30 ticks are counted, so a pet left for a week comes back hungry but alive. If the computer's clock was moved backwards, the time away counts as 0. The minutes-per-tick and the cap are two `%define` lines at the top of `save.asm` (`OFFLINE_SECS_PER_TICK`, `OFFLINE_MAX_TICKS`).
+
+## 5. The Game Loop (`src/main.asm`)
+
+> `main.asm` has no pet rules, drawing, or Windows code of its own. It calls the other modules in order, over and over, so the pet keeps living while the player watches.
+
+---
+
+### 5.1 Startup
+
+`driver.c` calls `asm_main`, which runs these steps once: `io_init` (game mode console), `state_init` (80 / 80 / 80), `save_load` (replace the fresh stats with the saved ones, if a save exists), `rng_seed`, and `io_time_ms` (note the start time). `save_load` must come after `state_init`.
+
+---
+
+### 5.2 One Lap of the Loop
+
+| Step | What happens | Calls |
+|:---:|---|---|
+| 1 | Build the screen and print it | `build_frame`, `print_string` |
+| 2 | Reset the activity so an action's sprite shows for one redraw only | `state_clear_activity` |
+| 3 | Wait for a key, with a time limit | `io_wait_key` |
+| 4 | Act on the key (below) | `state_*` |
+| 5 | If a tick is due, run it (below) | `state_tick`, `events_tick` |
+
+The time limit on `io_wait_key` makes the loop wake up on its own, so time passes and the screen redraws (at least twice a second) even if the player does nothing.
+
+| Key | Action |
+|:---:|---|
+| `f` / `p` / `s` | `state_feed` / `state_play` / `state_sleep`, then redraw |
+| `r` | `state_init`: a new pet and a fresh repeat streak |
+| `q` | Show the quit prompt (section 5.4) |
+| timeout, or any other key | Ignored |
+| end of input (`-1`) | Leave the loop, so scripted test runs finish |
+
+---
+
+### 5.3 Time Passing
+
+The clock is checked on every lap, so key presses never delay a tick:
+
+```
+if (io_time_ms() - last_tick) >= TICK_MS:   ; unsigned subtraction
+    last_tick = now
+    state_tick                              ; stats drop (section 1.3)
+    events_tick                             ; maybe sickness or a tantrum (section 2.2)
+    if the event ID is not 0: show event_message
+```
+
+A tick is about every 10 seconds. `io_time_ms` is only for short gaps; the save file uses `io_wall_time` (section 3.3).
+
+---
+
+### 5.4 Quitting
+
+`q` asks `Quit the game? Your pet will be saved.  [Y] Yes  [N] No`. **Y** calls `save_write`, then `io_shutdown` (which restores the console), then exits. **N** returns to the loop.

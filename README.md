@@ -17,7 +17,7 @@ Build from Git Bash (MinGW 32-bit), then run the game from PowerShell or Windows
 ```bash
 make          # build
 make run      # run the game
-make test     # run the test scripts
+make check     # run the test scripts
 make clean    # delete build output
 ```
 
