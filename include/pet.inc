@@ -39,6 +39,9 @@
 %define KEY_PLAY  'p'
 %define KEY_SLEEP 's'
 %define KEY_QUIT  'q'
+%define KEY_RESET 'r'
+
+
 
 ; event ids returned by events_tick
 %define EVENT_NONE               0

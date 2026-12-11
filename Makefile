@@ -3,7 +3,8 @@
 #
 #   make          build tama.exe
 #   make run      build and play
-#   make test     run tests/scripts/run_tests.sh (builds its own test programs)
+#   make check    build and run all tests (tests/scripts/run_tests.sh)
+#   make test     same as make check
 #   make clean    remove all build output
 #
 # Run from Git Bash or MSYS2 with mingw-w64-i686-toolchain and nasm on PATH.
@@ -56,7 +57,7 @@ DRIVER_OBJ  := $(BUILD_DIR)/driver.o
 # Every assembly file depends on the shared include files
 INCLUDES := $(wildcard include/*.inc)
 
-.PHONY: all run test clean dirs
+.PHONY: all run check test clean dirs
 
 all: $(TARGET)
 
@@ -84,8 +85,13 @@ run: $(TARGET)
 	@if [ "$$TERM_PROGRAM" = "mintty" ] && command -v winpty >/dev/null 2>&1; \
 	then winpty ./$(TARGET); else ./$(TARGET); fi
 
-test:
-	@sh $(TEST_DIR)/scripts/run_tests.sh
+# The tests are C programs (tests/scripts/test_*.c) that call the assembly
+# routines; run_tests.sh builds and runs them itself, so check needs no build step.
+check:
+	@bash $(TEST_DIR)/scripts/run_tests.sh
+
+# make test is kept as another name for make check
+test: check
 
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)

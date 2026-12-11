@@ -1,0 +1,65 @@
+init: F=80 E=80 H=80 act=0 ret=0
+feed 1: F=90 E=79 H=83 act=1 ret=1
+feed 2: F=95 E=78 H=83 act=1 ret=2
+feed 3: F=97 E=75 H=80 act=1 ret=3
+feed 4: F=99 E=72 H=77 act=1 ret=4
+feed 5: F=100 E=69 H=74 act=1 ret=5
+play 1: F=77 E=74 H=90 act=2 ret=1
+play 2: F=74 E=65 H=95 act=2 ret=2
+play 3: F=68 E=53 H=97 act=2 ret=3
+play 4: F=62 E=41 H=99 act=2 ret=4
+play 5: F=56 E=29 H=100 act=2 ret=5
+play 8: F=38 E=0 H=100 act=2 ret=8
+sleep 1: F=77 E=92 H=80 act=3 ret=1
+sleep 2: F=74 E=98 H=77 act=3 ret=2
+sleep 3: F=68 E=100 H=71 act=3 ret=3
+sleep 4: F=62 E=100 H=65 act=3 ret=4
+sleep 14: F=2 E=100 H=5 act=3 ret=14
+sleep 15: F=0 E=100 H=0 act=3 ret=15
+sleep 16: F=0 E=100 H=0 act=3 ret=16
+mix feed: F=90 E=79 H=83 act=1 ret=1
+mix play: F=87 E=73 H=93 act=2 ret=1
+mix play again: F=84 E=64 H=98 act=2 ret=2
+mix feed after play: F=94 E=63 H=100 act=1 ret=1
+mix sleep: F=91 E=75 H=100 act=3 ret=1
+tick between feeds: F=90 E=79 H=83 act=1 ret=0
+feed after tick: F=95 E=78 H=83 act=1 ret=2
+clear activity: F=90 E=79 H=83 act=0 ret=0
+feed after clear: F=95 E=78 H=83 act=1 ret=2
+feed after re-init: F=90 E=79 H=83 act=1 ret=1
+tick after re-init: F=80 E=80 H=80 act=0 ret=0
+tick 1: F=80 E=80 H=80 act=0 ret=0
+tick 2: F=79 E=80 H=80 act=0 ret=0
+tick 3: F=79 E=79 H=79 act=0 ret=0
+tick 6: F=77 E=78 H=78 act=0 ret=0
+tick 12: F=74 E=76 H=76 act=0 ret=0
+tick 160: F=0 E=27 H=27 act=0 ret=0
+tick 170: F=0 E=24 H=24 act=0 ret=0
+tick 240: F=0 E=0 H=0 act=0 ret=0
+tick 250: F=0 E=0 H=0 act=0 ret=0
+event 1 sickness: F=80 E=65 H=80 act=0 ret=1
+event 2 tantrum: F=80 E=65 H=65 act=0 ret=1
+event 0 nothing: F=80 E=65 H=65 act=0 ret=0
+event 99 unknown: F=80 E=65 H=65 act=0 ret=0
+direct sickness: F=80 E=50 H=65 act=0 ret=50
+direct tantrum: F=80 E=50 H=50 act=0 ret=50
+sickness to 5: F=80 E=5 H=50 act=0 ret=5
+sickness to 0: F=80 E=0 H=50 act=0 ret=0
+sickness stays 0: F=80 E=0 H=50 act=0 ret=0
+tantrum to 5: F=80 E=0 H=5 act=0 ret=5
+tantrum to 0: F=80 E=0 H=0 act=0 ret=0
+tantrum stays 0: F=80 E=0 H=0 act=0 ret=0
+"": F=80 E=80 H=80 act=0
+"ffp": F=92 E=72 H=93 act=2
+"fps": F=84 E=85 H=93 act=3
+"fpfpfp": F=97 E=59 H=100 act=2
+"ffffffffff": F=100 E=54 H=59 act=1
+"fcf": F=95 E=78 H=83 act=1
+"ffrf": F=90 E=79 H=83 act=1
+"f.f.p..s": F=87 E=83 H=92 act=3
+"Sss": F=74 E=83 H=77 act=3
+"Tp": F=77 E=74 H=75 act=2
+"............................................................": F=50 E=60 H=60 act=0
+random walk, 20000 presses, out-of-range values: 0
+regs init=ok feed=ok play=ok sleep=ok tick=ok clear=ok
+regs sickness=ok tantrum=ok apply_event(1)=ok apply_event(2)=ok apply_event(0)=ok

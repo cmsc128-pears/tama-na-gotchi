@@ -27,6 +27,33 @@ segment .data
 clear_seq   db 27, "[2J", 27, "[H", 0
 home_seq    db 27, "[H", 0
 
+; ANSI colors (foreground only, so the ESC[K that main.asm adds is harmless).
+col_reset   db 27, "[0m", 0
+col_red     db 27, "[91m", 0
+col_yellow  db 27, "[93m", 0
+col_green   db 27, "[92m", 0
+col_pink    db 27, "[95m", 0
+col_blue    db 27, "[94m", 0
+col_navy    db 27, "[34m", 0
+col_cyan    db 27, "[36m", 0
+col_aqua    db 27, "[96m", 0
+
+; sprite color per mood, same index as the mood ID (like sprite_table).
+; Edit this table to recolor a mood.
+sprite_colors:
+    dd col_pink         ; 0 MOOD_IDLE
+    dd col_yellow       ; 1 MOOD_HAPPY
+    dd col_red          ; 2 MOOD_HUNGRY
+    dd col_blue         ; 3 MOOD_TIRED
+    dd col_navy         ; 4 MOOD_SLEEPING
+    dd col_green        ; 5 MOOD_EATING
+    dd col_cyan         ; 6 MOOD_SAD
+    dd col_aqua         ; 7 MOOD_PLAYING
+
+; build fails if the table is not MOOD_COUNT*4 bytes
+times (($ - sprite_colors) - MOOD_COUNT * 4) db 0
+times (MOOD_COUNT * 4 - ($ - sprite_colors)) db 0
+
 title_text  db "========================================", 10
             db "            TAMA-NA-GOTCHI", 10
             db "========================================", 10, 10, 0
@@ -36,7 +63,7 @@ lbl_en      db "     Energy [", 0
 lbl_happy   db "  Happiness [", 0
 bar_end     db "]   ", 0
 newline     db 10, 0
-ctrl_txt    db "   [", KEY_FEED, "] Feed [", KEY_PLAY, "] Play [", KEY_SLEEP, "] Sleep [", KEY_QUIT, "] Quit", 10, 0
+ctrl_txt    db "   [", KEY_FEED, "] Feed [", KEY_PLAY, "] Play [", KEY_SLEEP, "] Sleep [", KEY_RESET, "] Reset [", KEY_QUIT, "] Quit", 10, 0
 
 ; one status message per mood, same index as the mood ID (like sprite_table)
 msg_idle        db "   Status: Just chilling.", 10, 0
@@ -182,35 +209,57 @@ num_to_dec:
     pop ebx                     ; restore caller's ebx
     ret
 
-; build_bar: write 10 chars, e.g. "###-------" ar edi for value in eax
-; bar = 10 slots; value/10 of it are '#', the rest '-'
+; build_bar: write 10 cells, e.g. "▆▆▆       " at edi for value in eax
+; (E2 96 86 = U+2586 lower three quarters block), an empty cell is one space.
 build_bar:
     mov ecx, 10                 ; ecx = divisor
     xor edx, edx                ; clear edx for div
     div ecx                     ; eax = value/10 = number of filled slots
-    mov ecx, eax                ; ecx = number of '#' to write
+    mov ecx, eax                ; ecx = number of full cells to write
     mov edx, 10                 ; edx = total slots
-    sub edx, ecx                ; edx = number of '-' to write
+    sub edx, ecx                ; edx = number of empty cells to write
 
-; write '#'
+; write full cells
 .fill:
-    cmp ecx, 0                  ; check if there is still '#' to be written
+    cmp ecx, 0                  ; check if there is still a full cell to be written
     jle .empty_part             ; if none, move on
-    mov byte [edi], '#'         ; write one '#'
-    inc edi                     ; move writer cursor forward
-    dec ecx                     ; one less '#' to be written
+    mov byte [edi],   0xE2      ; U+2586 LOWER THREE QUARTERS BLOCK in UTF-8: E2 96 86
+    mov byte [edi+1], 0x96
+    mov byte [edi+2], 0x86
+    add edi, 3                  ; move writer cursor forward 3 bytes
+    dec ecx                     ; one less full cell to be written
     jmp .fill
 
-; write '-'
+; write empty cells
 .empty_part:
-    cmp edx, 0                  ; check if there is still '-' to be written
+    cmp edx, 0                  ; check if there is still an empty cell to be written
     jle .done                   ; if none, move on
-    mov byte [edi], '-'         ; write one '-'
-    inc edi                     ; move writer cursor forward
-    dec edx                     ; one less '-' to be written
+    mov byte [edi], ' '         ; blank cell
+    inc edi                     ; move writer cursor forward 1 byte
+    dec edx                     ; one less empty cell to be written
     jmp .empty_part
 
 .done:
+    ret
+
+; colored_bar: like build_bar, but wrapped in a color chosen from the value in eax
+;   below LOW_THRESHOLD = red, below HIGH_THRESHOLD = yellow, else green
+;   (same thresholds get_mood uses, so bar and mood always agree)
+colored_bar:
+    push eax                    ; keep the value (append_str changes al)
+    mov  esi, col_red
+    cmp  eax, LOW_THRESHOLD
+    jl   .pick
+    mov  esi, col_yellow
+    cmp  eax, HIGH_THRESHOLD
+    jl   .pick
+    mov  esi, col_green
+.pick:
+    call append_str             ; write the color code
+    pop  eax                    ; value again
+    call build_bar              ; the 10-char bar
+    mov  esi, col_reset
+    call append_str             ; back to normal color
     ret
 
 ; =============================================================================
@@ -242,7 +291,11 @@ build_frame:
     mov  ebx, eax                  ; ebx = mood ID (safe: popa restores ebx)
 
     ; 4) sprite: look up the drawer for this mood
+    mov  esi, [sprite_colors + ebx * 4] ; color for this mood
+    call append_str
     mov  esi, [sprite_table + ebx * 4] ; esi = address of this mood's sprite
+    call append_str
+    mov  esi, col_reset            ; stop coloring after the sprite
     call append_str
     mov  esi, newline
     call append_str
@@ -253,7 +306,7 @@ build_frame:
     call append_str
 
     mov eax, [pet + PET_FULLNESS]
-    call build_bar
+    call colored_bar
 
     mov  esi, bar_end
     call append_str
@@ -269,7 +322,7 @@ build_frame:
     call append_str
 
     mov eax, [pet + PET_ENERGY]
-    call build_bar
+    call colored_bar
 
     mov  esi, bar_end
     call append_str
@@ -285,7 +338,7 @@ build_frame:
     call append_str
 
     mov eax, [pet + PET_HAPPINESS]
-    call build_bar
+    call colored_bar
 
     mov  esi, bar_end
     call append_str
